@@ -1,4 +1,13 @@
 (function () {
+  async function reactivateAudioContext(ctx, { resetOutput = false } = {}) {
+    // Queue both operations in the user gesture; awaiting suspend first can
+    // lose Safari's autoplay activation before resume is requested.
+    const reset = resetOutput && ctx.state === 'running' ? ctx.suspend() : Promise.resolve();
+    const resume = ctx.resume();
+    await Promise.all([reset, resume]);
+    if (ctx.state !== 'running') throw new Error('Audio output is not available');
+  }
+
   function createPlaybackController({
     ctx,
     nativeAudio,
@@ -17,6 +26,8 @@
     onStarted = () => {},
     onStopped = () => {},
     onFailed = () => {},
+    onEnded = () => {},
+    onInterrupted = () => {},
     logger = console,
   }) {
     let playback = null;
@@ -39,6 +50,35 @@
       return { splitter, merger };
     }
 
+    function watchSource(source, idx) {
+      source.onended = () => {
+        if (playback?.entries?.[idx]?.source !== source || idx !== getCurrentTrackIndex()) return;
+        const position = fromTrackTime(getTracks()[idx]?.buffer?.duration || 0, idx);
+        stop();
+        onEnded(position);
+      };
+    }
+
+    ctx.addEventListener?.('statechange', () => {
+      if (playback?.entries && ctx.state !== 'running') {
+        const position = currentPosition({ isPlaying: true, pausedAt: 0 });
+        stop();
+        onInterrupted(position);
+      }
+    });
+    nativeAudio.addEventListener?.('ended', () => {
+      if (playback?.mode !== 'native') return;
+      const position = fromTrackTime(nativeAudio.currentTime || 0, getCurrentTrackIndex());
+      stop();
+      onEnded(position);
+    });
+    nativeAudio.addEventListener?.('pause', () => {
+      if (playback?.mode !== 'native' || nativeAudio.ended || !nativeAudio.paused) return;
+      const position = fromTrackTime(nativeAudio.currentTime || 0, getCurrentTrackIndex());
+      stop();
+      onInterrupted(position);
+    });
+
     function disconnectEntry(entry) {
       if (!entry) return;
       try { entry.source.onended = null; entry.source.stop(); } catch {}
@@ -49,10 +89,12 @@
     }
 
     function stop() {
-      if (playback?.mode === 'native') {
+      const previous = playback;
+      playback = null;
+      if (previous?.mode === 'native') {
         try { nativeAudio.pause(); } catch {}
-      } else if (playback?.entries) {
-        playback.entries.forEach(disconnectEntry);
+      } else if (previous?.entries) {
+        previous.entries.forEach(disconnectEntry);
       }
       playback = null;
       onStopped();
@@ -113,6 +155,7 @@
         if (!track?.buffer) return;
         const source = ctx.createBufferSource();
         source.buffer = track.buffer;
+        watchSource(source, idx);
         const gain = ctx.createGain();
         gain.gain.value = idx === currentTrackIndex ? 1 : 0;
         const channelNodes = connectChannelMix(source, gain);
@@ -141,6 +184,7 @@
         if (!entry || !tracks[idx]?.buffer || idx === currentTrackIndex) return;
         const source = ctx.createBufferSource();
         source.buffer = tracks[idx].buffer;
+        watchSource(source, idx);
         const channelNodes = connectChannelMix(source, entry.gain);
         try { source.start(when, safeTrackOffset(toTrackTime(masterPos, idx), idx)); } catch { return; }
         const oldSource = entry.source;
@@ -166,5 +210,5 @@
     });
   }
 
-  window.ChoirPlaybackController = Object.freeze({ createPlaybackController });
+  window.ChoirPlaybackController = Object.freeze({ createPlaybackController, reactivateAudioContext });
 })();

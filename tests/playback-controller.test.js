@@ -11,7 +11,11 @@ function loadController() {
 
 function fakeContext() {
   const createdSources = [];
+  const listeners = {};
   const context = {
+    state: 'running',
+    addEventListener(type, callback) { listeners[type] = callback; },
+    emit(type) { listeners[type]?.(); },
     currentTime: 10,
     destination: {},
     createBufferSource() {
@@ -52,6 +56,8 @@ const tracks = [
 let currentTrackIndex = 0;
 let started = null;
 let stopped = 0;
+let interrupted = null;
+let ended = null;
 const controller = createPlaybackController({
   ctx: context,
   nativeAudio: { src: '', pause() {}, play: async () => {} },
@@ -69,6 +75,8 @@ const controller = createPlaybackController({
   browserSafeUrl: (url) => url,
   onStarted: (event) => { started = event; },
   onStopped: () => { stopped += 1; },
+  onInterrupted: position => { interrupted = position; },
+  onEnded: position => { ended = position; },
 });
 
 assert.equal(controller.playFrom(12), true);
@@ -86,3 +94,43 @@ assert.equal(stopped >= 2, true, 'playback is stopped before a replacement sourc
 assert.equal(createdSources.every((source) => source.stopped), true);
 
 console.log('playback-controller tests ok');
+
+// Safari interruption: preserve the position, discard stopped sources and rebuild.
+controller.playFrom(20);
+context.currentTime += 3;
+context.state = 'interrupted';
+context.emit('statechange');
+assert(Math.abs(interrupted - 22.98) < 0.001);
+assert(createdSources.slice(-2).every(s => s.stopped && s.disconnected));
+context.state = 'running';
+controller.playFrom(interrupted);
+assert.equal(createdSources.at(-1).started.offset, interrupted);
+// Inactive or obsolete sources ending must not stop the audible source.
+const oldEnded = createdSources.at(-1).onended;
+createdSources.at(-2).onended();
+assert.equal(ended, null);
+controller.playFrom(40);
+oldEnded();
+assert.equal(ended, null);
+createdSources.at(-1).onended();
+assert.equal(ended, 120);
+assert(createdSources.slice(-2).every(s => s.stopped && s.disconnected));
+console.log('interruption/end recovery tests ok');
+
+(async () => {
+  const { reactivateAudioContext } = loadController();
+  const calls = [];
+  let finishSuspend;
+  const ctx = {
+    state: 'running',
+    suspend() { calls.push('suspend'); return new Promise(resolve => { finishSuspend = resolve; }); },
+    resume() { calls.push('resume'); return Promise.resolve(); },
+  };
+  const reset = reactivateAudioContext(ctx, { resetOutput: true });
+  assert.deepEqual(calls, ['suspend', 'resume'], 'resume must be requested before yielding the Safari user gesture');
+  finishSuspend();
+  await reset;
+  ctx.state = 'interrupted';
+  await assert.rejects(reactivateAudioContext(ctx), /Audio output is not available/);
+  console.log('Safari output reactivation tests ok');
+})().catch(err => { console.error(err); process.exitCode = 1; });
