@@ -83,6 +83,9 @@
   }
 
   function versionGroupForFile(file, { entry, waveformCache = {} } = {}) {
+    // Authored arrangement metadata takes precedence over duration guesses.
+    const explicit = String(file?.versionGroup || '').trim();
+    if (explicit) return explicit;
     const fallback = fallbackVersionGroup(file);
     if (fallback !== 'main') return fallback;
 
@@ -115,6 +118,9 @@
   function filesForVersion(entry, group, waveformCache = {}) {
     return audioFiles(entry?.files || []).filter((file) => (
       versionGroupForFile(file, { entry, waveformCache }) === group
+    )).sort((a, b) => (
+      Number(/champion/i.test(a.name)) - Number(/champion/i.test(b.name)) ||
+      a.name.localeCompare(b.name, undefined, { numeric: true })
     ));
   }
 

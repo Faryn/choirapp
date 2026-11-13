@@ -116,6 +116,8 @@ def main() -> None:
     manifest = []
     for song_dir in sorted([p for p in root.iterdir() if p.is_dir()]):
         files = []
+        version_path = song_dir / "version-groups.json"
+        version_groups = json.loads(version_path.read_text(encoding="utf-8")) if version_path.exists() else {}
         score_files = []
         for path in sorted(song_dir.iterdir()):
             if not path.is_file() or path.suffix.lower() not in SCORE_EXTS:
@@ -147,6 +149,10 @@ def main() -> None:
                 'mtime': int(st.st_mtime),
                 'group': infer_group(display),
             })
+        for file in files:
+            version = version_groups.get(file['name'])
+            if isinstance(version, str) and version.strip():
+                file['versionGroup'] = version.strip()
         if files:
             # The UI intentionally exposes one score PDF per song. If a folder has
             # more than one PDF, pick the first deterministic match but record the

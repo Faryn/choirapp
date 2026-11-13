@@ -87,7 +87,7 @@ const domain = window.ChoirPracticeDomain;
   assert.equal(domain.versionGroupForFile(entry.files[3], { entry, waveformCache }), 'coda');
   assert.equal(domain.versionGroupForFile(entry.files[4], { entry, waveformCache }), 'short');
   assert.deepEqual(Array.from(domain.versionGroupsForEntry(entry, waveformCache)), ['main', 'coda', 'short', 'slow']);
-  assert.deepEqual(Array.from(domain.filesForVersion(entry, 'main', waveformCache).map((file) => file.url)), ['main-s', 'main-a']);
+  assert.deepEqual(Array.from(domain.filesForVersion(entry, 'main', waveformCache).map((file) => file.url)), ['main-a', 'main-s']);
 }
 
 {
@@ -102,3 +102,16 @@ const domain = window.ChoirPracticeDomain;
 }
 
 console.log('practice-domain tests ok');
+
+// Different voice-track lengths must not override authored arrangement metadata.
+{
+  const entry = { files: [
+    { name: 'Bass Champion.mp3', url: 'bc', versionGroup: 'main' },
+    { name: 'Sopran (S2).mp3', url: 's2', versionGroup: 'main' },
+    { name: 'Bass.mp3', url: 'b', versionGroup: 'main' },
+    { name: 'Sopran (S1).mp3', url: 's1', versionGroup: 'main' },
+  ] };
+  const cache = { bc: { duration: 342 }, b: { duration: 342 }, s1: { duration: 372 }, s2: { duration: 372 } };
+  assert.deepEqual(Array.from(domain.versionGroupsForEntry(entry, cache)), ['main']);
+  assert.deepEqual(Array.from(domain.filesForVersion(entry, 'main', cache), f => f.url), ['b', 's1', 's2', 'bc']);
+}

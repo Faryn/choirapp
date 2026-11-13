@@ -124,3 +124,7 @@ Safety rails:
 - Member playback with track switching
 - A/B loop with practical gapless quality
 - Docker deploy on small VPS
+
+### Track version overrides
+
+A song folder may contain an authored `version-groups.json` mapping relative audio filenames to version labels (e.g. `main`). The manifest copies these to `versionGroup`; explicit labels override duration-based guesses, useful when voice exports differ in length without being different arrangements. Within each voice, regular tracks precede Champion tracks, with natural filename ordering.

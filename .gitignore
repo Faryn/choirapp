@@ -14,6 +14,7 @@ data/repertoire/01_Aktuelles_Repertoire/*
 !data/repertoire/01_Aktuelles_Repertoire/*/
 data/repertoire/01_Aktuelles_Repertoire/*/*
 !data/repertoire/01_Aktuelles_Repertoire/*/sections.json
+!data/repertoire/01_Aktuelles_Repertoire/*/version-groups.json
 spike/public/assets/
 spike/public/repertoire.json
 web/repertoire.json
