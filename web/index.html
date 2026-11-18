@@ -828,6 +828,10 @@
       mediaSessionController.updatePositionState();
     },
     onEnded: (position) => {
+      if (isPlaying && el.loopEnabled.checked) {
+        restartLoop();
+        return;
+      }
       isPlaying = false;
       pausedAt = clamp(position, 0, dur());
       S = pausedAt;
@@ -1876,6 +1880,14 @@
     beginDrag(pick, e);
   });
 
+  function restartLoop() {
+    loopCount += 1;
+    el.loopCount.textContent = String(loopCount);
+    pausedAt = A;
+    S = A;
+    playFrom(A);
+  }
+
   setInterval(() => {
     if (!buffer) return;
     resyncInactiveTracks();
@@ -1883,11 +1895,7 @@
     let t = currentPos();
 
     if (isPlaying && el.loopEnabled.checked && t >= B) {
-      loopCount += 1;
-      el.loopCount.textContent = String(loopCount);
-      pausedAt = A;
-      S = A;
-      playFrom(A);
+      restartLoop();
       t = A;
     }
 
