@@ -173,11 +173,11 @@
 <script src="./vendor/choir/practice-domain.js?v=20261113-1"></script>
 <script src="./vendor/choir/audio-engine.js?v=20260710-1"></script>
 <script src="./vendor/choir/media-session.js?v=20260710-1"></script>
-<script src="./vendor/choir/playback-controller.js?v=20261113-1"></script>
+<script src="./vendor/choir/playback-controller.js?v=20261118-2"></script>
 <script>
 (() => {
   const AudioCtx = window.AudioContext || window.webkitAudioContext;
-  const ctx = new AudioCtx();
+  let ctx = new AudioCtx();
   const MAX_DECODED_SONGS = 2;
 
   let repertoire = [];
@@ -207,7 +207,8 @@
   let isPlaying = false;
   let playbackRate = 1;
   let channelMix = 'stereo';
-  const nativeAudio = document.createElement('audio');
+  let nativeAudio = document.createElement('audio');
+  let playRequestId = 0;
   let pausedAt = 0;
   let loopCount = 0;
   const minLoopLen = 0.05;
@@ -290,11 +291,14 @@
     const secs = safe % 60;
     return `${mins}:${String(secs).padStart(2, '0')}`;
   };
-  nativeAudio.preload = 'auto';
-  nativeAudio.crossOrigin = 'anonymous';
-  nativeAudio.preservesPitch = true;
-  nativeAudio.mozPreservesPitch = true;
-  nativeAudio.webkitPreservesPitch = true;
+  function configureNativeAudio(audio) {
+    audio.preload = 'auto';
+    audio.crossOrigin = 'anonymous';
+    audio.preservesPitch = true;
+    audio.mozPreservesPitch = true;
+    audio.webkitPreservesPitch = true;
+  }
+  configureNativeAudio(nativeAudio);
   new MutationObserver(() => updateBadges()).observe(el.status, { childList: true, characterData: true, subtree: true });
   const mediaSessionController = mediaSessionFactory.createMediaSessionController({
     getTitle: () => currentSongEntry?.song || 'choir app',
@@ -793,7 +797,8 @@
     return audioEngine.safeTrackOffset(sec, tracks[idx], { clamp });
   }
 
-  playbackController = playbackControllerFactory.createPlaybackController({
+  function buildPlaybackController() {
+    return playbackControllerFactory.createPlaybackController({
     ctx,
     nativeAudio,
     getTracks: () => tracks,
@@ -835,7 +840,27 @@
       el.status.textContent = 'playback failed';
       mediaSessionController.updatePlaybackState();
     },
-  });
+    });
+  }
+  playbackController = buildPlaybackController();
+
+  function usesAppleWebKit() {
+    const ua = navigator.userAgent || '';
+    const ios = /iPhone|iPad|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    return /AppleWebKit/.test(ua) && (ios || (/Macintosh/.test(ua) && !/Chrome|Chromium|Edg|OPR/.test(ua)));
+  }
+
+  function rebuildAudioSession() {
+    // Construct synchronously on the Play gesture: Safari requires activation.
+    const replacement = new AudioCtx();
+    const oldContext = ctx;
+    playbackController?.dispose();
+    ctx = replacement;
+    nativeAudio = document.createElement('audio');
+    configureNativeAudio(nativeAudio);
+    playbackController = buildPlaybackController();
+    try { Promise.resolve(oldContext.close()).catch(() => {}); } catch {}
+  }
 
   function syncReferenceIndex() {
     const preferred = songTrackManifest.findIndex((file) => /tutti|playback|reference|original|chor/i.test(file?.name || ''));
@@ -1652,18 +1677,22 @@
 
   async function playTransport() {
     if (!buffer) return;
+    const requestId = ++playRequestId;
     if (isPlaying) pausedAt = currentPos();
     isPlaying = false;
     stopPlayback();
     try {
+      if (usesAppleWebKit() || ctx.state === 'closed') rebuildAudioSession();
       // Safari may retain a running clock but lose its output after interruption.
       // Re-activate the output on a user Play gesture, then build fresh sources.
-      await playbackControllerFactory.reactivateAudioContext(ctx, { resetOutput: playbackRate === 1 });
+      await playbackControllerFactory.reactivateAudioContext(ctx, { resetOutput: playbackRate === 1 && !usesAppleWebKit() });
+      if (requestId !== playRequestId) return;
       const trackEnd = fromTrackTime(tracks[currentTrackIndex]?.buffer?.duration || dur(), currentTrackIndex);
       if (pausedAt >= Math.min(dur(), trackEnd) - 0.1) pausedAt = A;
       enforce();
       playFrom(clamp(pausedAt, 0, dur()));
     } catch (err) {
+      if (requestId !== playRequestId) return;
       isPlaying = false;
       stopPlayback();
       el.status.textContent = 'audio unavailable — press Play to retry';
@@ -1672,6 +1701,7 @@
   }
 
   function pauseTransport() {
+    playRequestId += 1;
     if (!isPlaying) return;
     pausedAt = currentPos();
     S = pausedAt;
@@ -1683,6 +1713,7 @@
   }
 
   function stopTransport() {
+    playRequestId += 1;
     isPlaying = false;
     pausedAt = A;
     S = A;

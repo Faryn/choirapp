@@ -41,7 +41,7 @@ async function get(path) {
   assert.match(html, /vendor\/choir\/practice-domain\.js\?v=20261113-1/);
   assert.match(html, /vendor\/choir\/audio-engine\.js\?v=20260710-1/);
   assert.match(html, /vendor\/choir\/media-session\.js\?v=20260710-1/);
-  assert.match(html, /vendor\/choir\/playback-controller\.js\?v=20261113-1/);
+  assert.match(html, /vendor\/choir\/playback-controller\.js\?v=20261118-2/);
   assert.doesNotMatch(html, /%2520/);
   assert.doesNotMatch(html, /EXAMPLE_SECTION_MARKERS/);
 
@@ -82,7 +82,7 @@ async function get(path) {
   assert.match(mediaSessionHelper.headers.get('cache-control') || '', /no-cache/);
   assert.match(await mediaSessionHelper.text(), /ChoirMediaSession/);
 
-  const playbackControllerHelper = await get('vendor/choir/playback-controller.js?v=20261113-1');
+  const playbackControllerHelper = await get('vendor/choir/playback-controller.js?v=20261118-2');
   assert.match(playbackControllerHelper.headers.get('cache-control') || '', /no-cache/);
   assert.match(await playbackControllerHelper.text(), /ChoirPlaybackController/);
 

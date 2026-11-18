@@ -15,6 +15,7 @@ function fakeContext() {
   const context = {
     state: 'running',
     addEventListener(type, callback) { listeners[type] = callback; },
+    removeEventListener(type, callback) { if (listeners[type] === callback) delete listeners[type]; },
     emit(type) { listeners[type]?.(); },
     currentTime: 10,
     destination: {},
@@ -115,6 +116,12 @@ assert.equal(ended, null);
 createdSources.at(-1).onended();
 assert.equal(ended, 120);
 assert(createdSources.slice(-2).every(s => s.stopped && s.disconnected));
+controller.playFrom(5);
+controller.dispose();
+const previousInterruption = interrupted;
+context.state = 'interrupted';
+context.emit('statechange');
+assert.equal(interrupted, previousInterruption, 'disposed context must not dispatch stale interruption callbacks');
 console.log('interruption/end recovery tests ok');
 
 (async () => {

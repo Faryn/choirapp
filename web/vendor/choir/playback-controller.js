@@ -59,25 +59,28 @@
       };
     }
 
-    ctx.addEventListener?.('statechange', () => {
+    const onContextStateChange = () => {
       if (playback?.entries && ctx.state !== 'running') {
         const position = currentPosition({ isPlaying: true, pausedAt: 0 });
         stop();
         onInterrupted(position);
       }
-    });
-    nativeAudio.addEventListener?.('ended', () => {
+    };
+    const onNativeEnded = () => {
       if (playback?.mode !== 'native') return;
       const position = fromTrackTime(nativeAudio.currentTime || 0, getCurrentTrackIndex());
       stop();
       onEnded(position);
-    });
-    nativeAudio.addEventListener?.('pause', () => {
+    };
+    const onNativePause = () => {
       if (playback?.mode !== 'native' || nativeAudio.ended || !nativeAudio.paused) return;
       const position = fromTrackTime(nativeAudio.currentTime || 0, getCurrentTrackIndex());
       stop();
       onInterrupted(position);
-    });
+    };
+    ctx.addEventListener?.('statechange', onContextStateChange);
+    nativeAudio.addEventListener?.('ended', onNativeEnded);
+    nativeAudio.addEventListener?.('pause', onNativePause);
 
     function disconnectEntry(entry) {
       if (!entry) return;
@@ -139,8 +142,10 @@
         nativeAudio.webkitPreservesPitch = true;
         nativeAudio.playbackRate = playbackRate;
         nativeAudio.currentTime = safeTrackOffset(toTrackTime(offsetSec, currentTrackIndex), currentTrackIndex);
-        playback = { mode: 'native' };
+        const activePlayback = { mode: 'native' };
+        playback = activePlayback;
         nativeAudio.play().catch((err) => {
+          if (playback !== activePlayback) return;
           logger.warn?.('Native playback failed', err);
           playback = null;
           onFailed(err);
@@ -201,7 +206,15 @@
       playback.lastResyncAt = now;
     }
 
+    function dispose() {
+      stop();
+      ctx.removeEventListener?.('statechange', onContextStateChange);
+      nativeAudio.removeEventListener?.('ended', onNativeEnded);
+      nativeAudio.removeEventListener?.('pause', onNativePause);
+    }
+
     return Object.freeze({
+      dispose,
       currentPosition,
       playFrom,
       stop,
