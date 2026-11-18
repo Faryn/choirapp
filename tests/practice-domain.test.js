@@ -115,3 +115,12 @@ console.log('practice-domain tests ok');
   assert.deepEqual(Array.from(domain.versionGroupsForEntry(entry, cache)), ['main']);
   assert.deepEqual(Array.from(domain.filesForVersion(entry, 'main', cache), f => f.url), ['b', 's1', 's2', 'bc']);
 }
+
+{
+  const entry = { sections: [{ name: 'Chorus', start: 61.288 }] };
+  const bass = domain.normalizeSections({ entry, duration: 342, timelineOffset: 0 });
+  const longer = domain.normalizeSections({ entry, duration: 372, timelineOffset: 30 });
+  assert.equal(bass[0].start, 61.288);
+  assert.equal(longer[0].start, 91.288);
+  assert.equal(domain.snapToSegmentMarker({ seconds: 91.3, duration: 372, sections: longer, timelineWidth: 800 }), 91.288);
+}

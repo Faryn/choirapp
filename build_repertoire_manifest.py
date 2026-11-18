@@ -149,7 +149,13 @@ def main() -> None:
                 'mtime': int(st.st_mtime),
                 'group': infer_group(display),
             })
+        section_path = song_dir / 'sections.json'
+        section_data = json.loads(section_path.read_text(encoding='utf-8')) if section_path.exists() else {}
+        timeline_offsets = section_data.get('timelineOffsets', {}) if isinstance(section_data, dict) else {}
         for file in files:
+            offset = timeline_offsets.get(file['name'])
+            if isinstance(offset, (int, float)) and not isinstance(offset, bool):
+                file['timelineOffset'] = offset
             version = version_groups.get(file['name'])
             if isinstance(version, str) and version.strip():
                 file['versionGroup'] = version.strip()

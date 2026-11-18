@@ -314,6 +314,7 @@
       entry,
       currentGroup,
       duration: dur(),
+      timelineOffset: fixedTimelineOffset(currentTrackIndex) ?? 0,
     });
   }
 
@@ -567,14 +568,21 @@
     return audioEngine.detectActiveRange(buf, { clamp });
   }
 
+  function fixedTimelineOffset(idx) {
+    const value = songTrackManifest[idx]?.timelineOffset;
+    return typeof value === 'number' && Number.isFinite(value) ? value : null;
+  }
+
   const dur = () => {
     if (!buffer) return 0;
+    if (fixedTimelineOffset(currentTrackIndex) !== null) return buffer.duration;
     if (el.alignMode.checked && refDurationSec > 0) return refDurationSec;
     return buffer.duration;
   };
 
   function shouldActiveRangeAlignTrack(trackIdx) {
     const t = tracks[trackIdx];
+    if (fixedTimelineOffset(currentTrackIndex) !== null && fixedTimelineOffset(trackIdx) !== null) return false;
     // If files have effectively the same exported timeline, keep absolute time.
     // Active-range detection can misread quiet entrances as leading silence and
     // would otherwise introduce bogus offsets/stretching (e.g. Thank You stems).
@@ -588,6 +596,8 @@
 
   function toTrackTime(masterSec, trackIdx) {
     const t = tracks[trackIdx];
+    const from = fixedTimelineOffset(currentTrackIndex), to = fixedTimelineOffset(trackIdx);
+    if (t && from !== null && to !== null) return clamp(masterSec + to - from + (trackOffsets[trackIdx] || 0), 0, t.buffer.duration);
     return audioEngine.toTrackTime({
       masterSec,
       track: t,
@@ -602,6 +612,8 @@
 
   function fromTrackTime(trackSec, trackIdx) {
     const t = tracks[trackIdx];
+    const from = fixedTimelineOffset(trackIdx), to = fixedTimelineOffset(currentTrackIndex);
+    if (t && from !== null && to !== null) return clamp(trackSec - (trackOffsets[trackIdx] || 0) + to - from, 0, dur());
     return audioEngine.fromTrackTime({
       trackSec,
       track: t,
@@ -1458,6 +1470,11 @@
     if (next === currentTrackIndex && buffer === tracks[next]?.buffer) return;
 
     const prevMasterPos = preservePos ? currentPos() : 0;
+    const previousDuration = dur();
+    const previousOffset = fixedTimelineOffset(currentTrackIndex);
+    const nextOffset = fixedTimelineOffset(next);
+    const fixedDelta = previousOffset !== null && nextOffset !== null ? nextOffset - previousOffset : null;
+    const wasFullLoop = A <= 0.001 && Math.abs(B - previousDuration) < 0.1;
     const wasPlaying = isPlaying;
     if (wasPlaying) {
       stopPlayback();
@@ -1466,7 +1483,11 @@
 
     currentTrackIndex = next;
     buffer = tracks[next].buffer;
-    pausedAt = clamp(prevMasterPos, 0, dur() || prevMasterPos || 0);
+    if (fixedDelta !== null) {
+      if (wasFullLoop) { A = 0; B = buffer.duration; }
+      else { A = clamp(A + fixedDelta, 0, buffer.duration); B = clamp(B + fixedDelta, 0, buffer.duration); }
+    }
+    pausedAt = clamp(prevMasterPos + (preservePos && fixedDelta !== null ? fixedDelta : 0), 0, dur() || prevMasterPos || 0);
     S = clamp(pausedAt, A, B || dur() || pausedAt || 0);
     enforce();
     populateSectionLoopControls();

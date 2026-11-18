@@ -7,6 +7,7 @@
     entry,
     currentGroup = 'main',
     duration = 0,
+    timelineOffset = 0,
   }) {
     if (currentGroup !== 'main') return [];
     const source = Array.isArray(entry?.sections) ? entry.sections : [];
@@ -14,7 +15,7 @@
     return source
       .map((item) => ({
         name: String(item.name || item.label || '').trim(),
-        start: Number(item.start ?? item.time ?? item.at ?? 0),
+        start: Number(item.start ?? item.time ?? item.at ?? 0) + timelineOffset,
       }))
       .filter((item) => (
         item.name &&

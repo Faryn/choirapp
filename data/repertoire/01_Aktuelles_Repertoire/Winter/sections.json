@@ -1,0 +1,59 @@
+{
+  "schema": "choir-app-sections-v1",
+  "sections": [
+    {
+      "name": "Intro",
+      "start": 0
+    },
+    {
+      "name": "Verse 1",
+      "start": 9.244
+    },
+    {
+      "name": "Chorus 1",
+      "start": 61.288
+    },
+    {
+      "name": "Interlude 1",
+      "start": 111.001
+    },
+    {
+      "name": "Verse 2",
+      "start": 129.571
+    },
+    {
+      "name": "Chorus 2",
+      "start": 177.238
+    },
+    {
+      "name": "Interlude 2",
+      "start": 220.081
+    },
+    {
+      "name": "Verse 3",
+      "start": 238.324
+    },
+    {
+      "name": "Refrain 3",
+      "start": 262.347
+    },
+    {
+      "name": "Outro",
+      "start": 304.605
+    }
+  ],
+  "timelineOffsets": {
+    "TM WInter SMATB - Alt Champion.mp3": 30,
+    "TM WInter SMATB - Alt.mp3": 30,
+    "TM WInter SMATB - Bass Champion.mp3": 0,
+    "TM WInter SMATB - Bass.mp3": 0,
+    "TM WInter SMATB - Mezzo Champion.mp3": 30,
+    "TM WInter SMATB - Mezzo.mp3": 30,
+    "TM WInter SMATB - Sopran (S1).mp3": 30,
+    "TM WInter SMATB - Sopran (S2).mp3": 30,
+    "TM WInter SMATB - Sopran Champion.mp3": 30,
+    "TM WInter SMATB - Tenor Champion.mp3": 0,
+    "TM WInter SMATB - Tenor.mp3": 0,
+    "TM WInter SMATB - tutti.mp3": 30
+  }
+}
