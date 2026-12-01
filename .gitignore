@@ -34,7 +34,7 @@ instances/*/weekly-tasks.sqlite3
 node_modules/
 
 # Test server deployment output.
-instances/test/server/
+instances/*/server/
 
 # Local generated score previews (copyrighted repertoire).
 instances/*/web/score-previews/

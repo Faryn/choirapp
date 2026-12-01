@@ -144,17 +144,17 @@ its separate single-page renderer. The fixture browser smoke covers long-score
 scrolling, resize, rapid song changes, and track switching in Chromium and
 WebKit (`CHOIR_BROWSER=webkit`).
 
-### Test server isolation and PDF ranges
+### Server isolation and PDF ranges
 
-The test service uses `instances/test/server/` rather than the production
-checkout's server files. `deploy_instance.py test` copies the versioned
-`server/test/` files alongside the test web assets. The systemd drop-in is
+Each service uses its own `instances/{test,prod}/server/` runtime snapshot.
+Deployment copies the versioned `server/test/` release server alongside the
+selected instance’s web assets; editing the checkout cannot change a running
+instance on restart until it is explicitly deployed. The systemd drop-in is
 `infra/systemd/choir-app-test-isolated.conf`; install it as
 `~/.config/systemd/user/choir-app-test.service.d/isolated-server.conf`, then
-run `systemctl --user daemon-reload` and restart the test service. Production
-continues using the original root-level server and is not changed by test
-server updates. The test snapshot is deliberately separate; port server fixes
-to production only as part of an explicitly approved promotion.
+run `systemctl --user daemon-reload` and restart the test service. The production equivalent is `infra/systemd/choir-app-prod-isolated.conf`;
+install it in `choir-app-prod.service.d/` when setting up production.
+Test deployments do not alter the production snapshot.
 
 On an uncached score, PDF.js can request byte ranges from the isolated test
 server and render while it obtains the rest; the completed document is cached
@@ -185,5 +185,6 @@ missing index, or broken image falls back to the existing PDF viewer. Preview
 files are local generated media, excluded from Git, and remain in place across
 test deployments. Images use normal browser caching; offline availability is
 not guaranteed. The original score remains available via Open PDF. This is an
-test-instance deployment, not a production rollout. Regenerate a score after
-its source PDF changes; the fingerprint check falls back to PDF until then.
+generated-media deployment, not tracked in Git. Copy or regenerate previews
+for each instance when promoting. Regenerate a score after its source PDF
+changes; the fingerprint check falls back to PDF until then.
