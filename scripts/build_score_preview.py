@@ -12,9 +12,10 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--song', required=True)
     parser.add_argument('--web-dir', required=True, type=Path)
+    parser.add_argument('--manifest', type=Path, help='Alternative repertoire manifest (default: web-dir/repertoire.json)')
     args = parser.parse_args()
     web = args.web_dir.resolve()
-    manifest = json.loads((web / 'repertoire.json').read_text())
+    manifest = json.loads((args.manifest or (web / 'repertoire.json')).read_text())
     entry = next((entry for entry in manifest if entry.get('song') == args.song), None)
     if not entry or not entry.get('score'):
         raise SystemExit('Song or score not found in repertoire manifest')

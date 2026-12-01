@@ -163,9 +163,9 @@ still need much of its content before its first page can be rendered, depending
 on its structure. Run `python3 tests/range-server.test.py` to check HTTP range
 semantics and the fixture browser test to check offline cache reuse.
 
-### Score-preview prototype
+### Score previews (test instance)
 
-An optional image preview can be generated for a score in the **test** web
+An image preview can be generated for a score in the **test** web
 instance without modifying the source PDF (requires `pdftoppm`, `pdfinfo`,
 `ffmpeg` with WebP support, and `ffprobe`):
 
@@ -173,6 +173,11 @@ instance without modifying the source PDF (requires `pdftoppm`, `pdfinfo`,
 python3 scripts/build_score_preview.py --song Africa --web-dir instances/test/web
 node tests/preview-browser.test.js
 CHOIR_BROWSER=webkit node tests/preview-browser.test.js
+node tests/preview-repertoire-browser.test.js
+CHOIR_BROWSER=webkit node tests/preview-repertoire-browser.test.js
+# To regenerate an Aliento score:
+python3 scripts/build_score_preview.py --song amarantine --web-dir instances/test/web \
+  --manifest data/repertoire/02_Aliento/repertoire.json
 ```
 
 The index binds the images to the score URL and fingerprint; a changed score,
@@ -180,4 +185,5 @@ missing index, or broken image falls back to the existing PDF viewer. Preview
 files are local generated media, excluded from Git, and remain in place across
 test deployments. Images use normal browser caching; offline availability is
 not guaranteed. The original score remains available via Open PDF. This is an
-Africa-only experiment, not a bulk conversion or production rollout.
+test-instance deployment, not a production rollout. Regenerate a score after
+its source PDF changes; the fingerprint check falls back to PDF until then.
