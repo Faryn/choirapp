@@ -1,5 +1,5 @@
 (function () {
-  const PDFJS_VERSION = '6.2.108';
+  const PDFJS_VERSION = '6.5.438';
   let pdfjsPromise = null;
   let pdfJsLoader = null;
   const activeRenders = new WeakMap();

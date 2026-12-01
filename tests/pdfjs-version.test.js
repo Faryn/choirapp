@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 
-const expectedVersion = '6.2.108';
+const expectedVersion = '6.5.438';
 const viewer = fs.readFileSync('web/vendor/pdfjs/pdf.min.mjs', 'utf8');
 const worker = fs.readFileSync('web/vendor/pdfjs/pdf.worker.min.mjs', 'utf8');
 const integration = fs.readFileSync('web/vendor/choir/pdf-viewer.js', 'utf8');
