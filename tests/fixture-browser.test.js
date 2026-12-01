@@ -65,6 +65,7 @@ async function main() {
     const entry = { song: 'Fixture song', files: [{ name: 'Voice A.mp3', url: 'fixture.mp3', group: 'main', fingerprint: '1', timelineOffset: 0 }, { name: 'Voice B.mp3', url: 'fixture2.mp3', group: 'main', fingerprint: '1', timelineOffset: 1 }], score: { name: 'Score.pdf', url: 'fixture.pdf', fingerprint: '1' }, sections: [{ name: 'A', start: 0 }] };
     const second = { ...entry, song: 'Second fixture', files: [{ ...entry.files[0], url: 'slow-track.mp3' }], score: { name: 'Other.pdf', url: 'slow.pdf', fingerprint: '2' } };
     const audioRequests = [];
+    let blockPdf = false;
     await page.route('**/*', async route => {
       const path = new URL(route.request().url()).pathname;
       if (path.endsWith('/repertoire.json')) return route.fulfill({ json: [entry, second] });
@@ -72,6 +73,7 @@ async function main() {
       if (path.endsWith('.mp3')) audioRequests.push(path);
       if (path.endsWith('.mp3')) return route.fulfill({ status: 200, contentType: 'audio/wav', body: audio }).catch(() => {});
       if (path.endsWith('slow.pdf')) await new Promise(resolve => setTimeout(resolve, 300));
+      if (path.endsWith('.pdf') && blockPdf) return route.abort();
       if (path.endsWith('.pdf')) return route.fulfill({ status: 200, contentType: 'application/pdf', body: pdf });
       if (path.endsWith('waveforms.json') || path.includes('/waveforms/')) return route.fulfill({ json: {} });
       return route.continue();
@@ -116,6 +118,25 @@ async function main() {
     assert.equal(await page.locator('#trackSelect').inputValue(), '1');
     assert.equal(audioRequests.filter(path => path.endsWith('/fixture.mp3')).length, 1, 'returning to song reuses cache');
     assert.equal(audioRequests.filter(path => path.endsWith('/fixture2.mp3')).length, 1, 'second track fetched on demand');
+    await page.waitForFunction(async () => {
+      const cache = await window.ChoirMediaCache.getPdf(new URL('fixture.pdf?v=1', location.href).href);
+      // Cache keys can be relative; inspect all keys via IndexedDB instead.
+      if (cache) return true;
+      return await new Promise(resolve => {
+        const request = indexedDB.open('choir-app-audio-cache', 2);
+        request.onsuccess = () => {
+          const db = request.result;
+          const query = db.transaction('score-pdfs', 'readonly').objectStore('score-pdfs').getAllKeys();
+          query.onsuccess = () => { resolve(query.result.some(key => String(key).includes('fixture.pdf'))); db.close(); };
+          query.onerror = () => { resolve(false); db.close(); };
+        };
+        request.onerror = () => resolve(false);
+      });
+    });
+    blockPdf = true;
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await page.locator('.score-page-slot[data-state=ready]').first().waitFor();
+    blockPdf = false;
     await page.goto(`${origin}/page-coder.html`, { waitUntil: 'domcontentloaded' });
     await page.locator('#songSelect option').first().waitFor({ state: 'attached' });
     await page.locator('.score-page').first().waitFor();

@@ -245,6 +245,13 @@ def deploy_instance(args: argparse.Namespace) -> None:
     with tempfile.TemporaryDirectory(prefix="choir-deploy-") as tmp:
         source_root = archive_ref(args.ref, Path(tmp), args.dry_run) if args.ref else REPO_ROOT
         copy_app(source_root, web_dir, args.dry_run)
+        if args.instance == "test":
+            server_dir = REPO_ROOT / "instances" / "test" / "server"
+            print(f"copy test server to {server_dir}")
+            if not args.dry_run:
+                server_dir.mkdir(parents=True, exist_ok=True)
+                for name in ("serve_static.py", "weekly_tasks.py"):
+                    shutil.copy2(source_root / "server" / "test" / name, server_dir / name)
         build_metadata(source_root, web_dir, args.waveforms, args.dry_run)
 
     if args.restart:

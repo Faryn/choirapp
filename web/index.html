@@ -482,9 +482,14 @@
   }
 
   async function renderPdfPages(url, token, restoreScrollRatio = null) {
+    let cacheHit = false;
     const result = await pdfViewer.renderVisiblePages({
       url,
-      dataLoader: loadPdfData,
+      dataLoader: async (scoreUrl) => {
+        const data = await loadPdfData(scoreUrl);
+        cacheHit = Boolean(data);
+        return data;
+      },
       container: el.scorePages,
       viewer: el.scoreViewer,
       minWidth: 280,
@@ -498,7 +503,14 @@
         updatePageBadge();
       },
       onPageRendered: updatePageBadge,
-      onComplete: ({ width }) => {
+      onComplete: ({ width, pdfDocument }) => {
+        if (!cacheHit && token === scoreRenderToken) {
+          // PDF.js can render while it retrieves the rest. Cache once complete;
+          // never delay the first rendered page on IndexedDB writes.
+          void pdfDocument.getData().then((bytes) => mediaCache.putPdf({
+            key: url, arrayBuffer: bytes.slice().buffer, cachedAt: Date.now(),
+          })).catch((err) => console.warn('PDF cache write failed', err));
+        }
         scoreRenderedWidth = width;
         updatePageBadge();
       },
@@ -558,19 +570,7 @@
       console.warn('PDF cache read failed', err);
     }
 
-    const res = await fetch(url);
-    if (!res.ok) throw new Error(`PDF HTTP ${res.status}`);
-    const arrayBuffer = await res.arrayBuffer();
-    try {
-      await mediaCache.putPdf({
-        key: url,
-        arrayBuffer,
-        cachedAt: Date.now(),
-      });
-    } catch (err) {
-      console.warn('PDF cache write failed', err);
-    }
-    return arrayBuffer.slice(0);
+    return null; // Let PDF.js fetch progressively on a cache miss.
   }
 
   function detectActiveRange(buf) {

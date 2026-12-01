@@ -32,3 +32,6 @@ instances/*/analytics-secret.key
 instances/*/weekly-tasks.sqlite3
 
 node_modules/
+
+# Test server deployment output.
+instances/test/server/

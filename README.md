@@ -143,3 +143,22 @@ scrolling back. The PDF data may still be downloaded in full; page-coder keeps
 its separate single-page renderer. The fixture browser smoke covers long-score
 scrolling, resize, rapid song changes, and track switching in Chromium and
 WebKit (`CHOIR_BROWSER=webkit`).
+
+### Test server isolation and PDF ranges
+
+The test service uses `instances/test/server/` rather than the production
+checkout's server files. `deploy_instance.py test` copies the versioned
+`server/test/` files alongside the test web assets. The systemd drop-in is
+`infra/systemd/choir-app-test-isolated.conf`; install it as
+`~/.config/systemd/user/choir-app-test.service.d/isolated-server.conf`, then
+run `systemctl --user daemon-reload` and restart the test service. Production
+continues using the original root-level server and is not changed by test
+server updates. The test snapshot is deliberately separate; port server fixes
+to production only as part of an explicitly approved promotion.
+
+On an uncached score, PDF.js can request byte ranges from the isolated test
+server and render while it obtains the rest; the completed document is cached
+asynchronously. Previously cached scores still load from IndexedDB. A PDF may
+still need much of its content before its first page can be rendered, depending
+on its structure. Run `python3 tests/range-server.test.py` to check HTTP range
+semantics and the fixture browser test to check offline cache reuse.
