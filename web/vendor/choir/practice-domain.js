@@ -1,4 +1,11 @@
 (function () {
+  function preferredTrackIndex(files, options = {}) {
+    return files.findIndex((file) => (
+      (options.preferredTrackUrl && file.url === options.preferredTrackUrl)
+      || (options.preferredTrackName && file.name === options.preferredTrackName)
+    ));
+  }
+
   function audioFiles(files = []) {
     return files.filter((file) => /\.(mp3|m4a)$/i.test(file.name));
   }
@@ -175,6 +182,7 @@
   }
 
   window.ChoirPracticeDomain = Object.freeze({
+    preferredTrackIndex,
     trackSwitchPosition,
     audioFiles,
     normalizeSections,

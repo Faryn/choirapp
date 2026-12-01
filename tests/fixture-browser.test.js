@@ -64,10 +64,12 @@ async function main() {
     const audio = wavFixture(), pdf = pdfFixture();
     const entry = { song: 'Fixture song', files: [{ name: 'Voice A.mp3', url: 'fixture.mp3', group: 'main', fingerprint: '1', timelineOffset: 0 }, { name: 'Voice B.mp3', url: 'fixture2.mp3', group: 'main', fingerprint: '1', timelineOffset: 1 }], score: { name: 'Score.pdf', url: 'fixture.pdf', fingerprint: '1' }, sections: [{ name: 'A', start: 0 }] };
     const second = { ...entry, song: 'Second fixture', files: [{ ...entry.files[0], url: 'slow-track.mp3' }], score: { name: 'Other.pdf', url: 'slow.pdf', fingerprint: '2' } };
+    const audioRequests = [];
     await page.route('**/*', async route => {
       const path = new URL(route.request().url()).pathname;
       if (path.endsWith('/repertoire.json')) return route.fulfill({ json: [entry, second] });
       if (path.endsWith('slow-track.mp3')) await new Promise(resolve => setTimeout(resolve, 600));
+      if (path.endsWith('.mp3')) audioRequests.push(path);
       if (path.endsWith('.mp3')) return route.fulfill({ status: 200, contentType: 'audio/wav', body: audio }).catch(() => {});
       if (path.endsWith('slow.pdf')) await new Promise(resolve => setTimeout(resolve, 300));
       if (path.endsWith('.pdf')) return route.fulfill({ status: 200, contentType: 'application/pdf', body: pdf });
@@ -91,6 +93,9 @@ async function main() {
     await page.waitForFunction(() => /Page (8|9|10)\/12/.test(document.querySelector('#pageBadge')?.textContent || ''));
     await page.setViewportSize({ width: 390, height: 844 });
     await page.waitForTimeout(600);
+    await page.waitForFunction(() => /loaded|ready/.test(document.querySelector('#status')?.textContent || ''));
+    assert.equal(audioRequests.filter(path => path.endsWith('/fixture.mp3')).length, 1, 'first track fetched once');
+    assert.equal(audioRequests.filter(path => path.endsWith('/fixture2.mp3')).length, 0, 'other track not prefetched');
     await page.locator('#songSelect').selectOption({ index: 1 });
     await page.waitForFunction(() => /Second fixture/.test(document.querySelector('#currentSongTitle')?.textContent || ''));
     await page.locator('#songSelect').selectOption({ index: 0 });
@@ -108,6 +113,8 @@ async function main() {
     await page.locator('#trackSelect').selectOption({ index: 1 });
     await page.waitForFunction(() => /switched/.test(document.querySelector('#status')?.textContent || ''));
     assert.equal(await page.locator('#trackSelect').inputValue(), '1');
+    assert.equal(audioRequests.filter(path => path.endsWith('/fixture.mp3')).length, 1, 'returning to song reuses cache');
+    assert.equal(audioRequests.filter(path => path.endsWith('/fixture2.mp3')).length, 1, 'second track fetched on demand');
     await page.goto(`${origin}/page-coder.html`, { waitUntil: 'domcontentloaded' });
     await page.locator('#songSelect option').first().waitFor({ state: 'attached' });
     await page.locator('.score-page').first().waitFor();

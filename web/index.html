@@ -170,7 +170,7 @@
 <script src="./vendor/choir/pdf-viewer.js?v=20261201-1"></script>
 <script src="./vendor/choir/practice-settings.js?v=20260629-1"></script>
 <script src="./vendor/choir/media-cache.js?v=20260629-1"></script>
-<script src="./vendor/choir/practice-domain.js?v=20261201-1"></script>
+<script src="./vendor/choir/practice-domain.js?v=20261201-2"></script>
 <script src="./vendor/choir/audio-engine.js?v=20261201-1"></script>
 <script src="./vendor/choir/media-session.js?v=20260710-1"></script>
 <script src="./vendor/choir/playback-controller.js?v=20261118-2"></script>
@@ -1343,10 +1343,7 @@
     isPlaying = false;
     populateGroupSelect();
     songTrackManifest = filesForCurrentVersion(entry);
-    let preferredTrackIndex = songTrackManifest.findIndex((f) => (
-      (options.preferredTrackUrl && f.url === options.preferredTrackUrl)
-      || (options.preferredTrackName && f.name === options.preferredTrackName)
-    ));
+    let preferredTrackIndex = practiceDomain.preferredTrackIndex(songTrackManifest, options);
     trackOffsets = songTrackManifest.map(() => 0);
     trackCacheState = songTrackManifest.map(() => false);
     refDurationSec = 0;
@@ -1378,10 +1375,7 @@
     if (loadToken !== currentLoadToken) return;
     populateGroupSelect();
     songTrackManifest = filesForCurrentVersion(entry);
-    preferredTrackIndex = songTrackManifest.findIndex((f) => (
-      (options.preferredTrackUrl && f.url === options.preferredTrackUrl)
-      || (options.preferredTrackName && f.name === options.preferredTrackName)
-    ));
+    preferredTrackIndex = practiceDomain.preferredTrackIndex(songTrackManifest, options);
     trackOffsets = songTrackManifest.map(() => 0);
     trackCacheState = songTrackManifest.map(() => false);
     tracks = [];

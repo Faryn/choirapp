@@ -134,3 +134,11 @@ console.log('practice-domain tests ok');
   assert.deepEqual(switchPos({ preservePos: false }), { start: 15, end: 55, pausedAt: 0, position: 15 });
   assert.deepEqual(switchPos({ previousPosition: 109, loopStart: 90, loopEnd: 100 }), { start: 95, end: 105, pausedAt: 110, position: 105 });
 }
+
+{
+  const files = [{name: 'A', url: '/a'}, {name: 'B', url: '/b'}];
+  assert.equal(domain.preferredTrackIndex(files, {}), -1);
+  assert.equal(domain.preferredTrackIndex(files, {preferredTrackUrl: '/b'}), 1);
+  assert.equal(domain.preferredTrackIndex(files, {preferredTrackName: 'A'}), 0);
+  assert.equal(domain.preferredTrackIndex(files, {preferredTrackUrl: '/missing', preferredTrackName: 'B'}), 1);
+}
