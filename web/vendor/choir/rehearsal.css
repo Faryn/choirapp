@@ -109,6 +109,7 @@ summary { cursor: pointer; user-select: none; }
 .score-pages { display: grid; gap: 24px; justify-items: center; }
 .score-page-slot { position: relative; max-width: 100%; background: #fff; box-shadow: 0 2px 6px rgb(0 0 0 / 8%); }
 .score-page-slot[data-state="loading"]::after { content: "Loading page " attr(data-page) "…"; position: absolute; inset: 0; display: grid; place-items: center; color: #555; background: #fff; font-size: 0.9rem; }
+img.score-page { display: block; }
 .score-page { width: 100%; max-width: 100%; height: auto; background: #fff; border-radius: 0; box-shadow: 0 2px 6px rgb(0 0 0 / 8%); }
 .score-message { padding: 24px; text-align: center; color: var(--muted); }
 .hidden { display: none; }
