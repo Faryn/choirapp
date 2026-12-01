@@ -30,6 +30,7 @@
       console.warn('split waveform fetch failed', splitUrl, err);
     }
 
+    if (!shouldUseResult()) return null;
     try {
       let nextAggregateCache = aggregateCache;
       if (!nextAggregateCache) {
@@ -50,7 +51,18 @@
     }
   }
 
+  function dedupePendingLoad(pendingLoads, key, load) {
+    if (pendingLoads.has(key)) return pendingLoads.get(key);
+    const promise = Promise.resolve().then(load).finally(() => {
+      // A newer song selection may reuse the same key after clearing the map.
+      if (pendingLoads.get(key) === promise) pendingLoads.delete(key);
+    });
+    pendingLoads.set(key, promise);
+    return promise;
+  }
+
   window.ChoirRepertoireData = Object.freeze({
+    dedupePendingLoad,
     songSlug,
     loadSongWaveforms,
   });

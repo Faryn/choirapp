@@ -11,6 +11,7 @@ function createElement(tagName) {
     textContent: '',
     children: [],
     style: {},
+    dataset: {},
     width: 0,
     height: 0,
     innerHTML: '',
@@ -122,6 +123,49 @@ function fakePdfDocument(pageCount = 2) {
       isCurrent: () => false,
     });
     assert.equal(result, null);
+    assert.deepEqual(pdfDocument.calls, []);
+  }
+
+  {
+    const pdfDocument = fakePdfDocument(12);
+    let destroyed = 0;
+    pdfDocument.destroy = async () => { destroyed++; };
+    const { viewer, context } = loadViewer(pdfDocument);
+    let observer;
+    context.window.IntersectionObserver = class {
+      constructor(callback) { this.callback = callback; this.observed = []; observer = this; }
+      observe(target) { this.observed.push(target); }
+      unobserve(target) { this.observed = this.observed.filter(item => item !== target); }
+      disconnect() { this.disconnected = true; }
+    };
+    const container = createElement('div');
+    const rendered = [];
+    const result = await viewer.renderVisiblePages({ url: '/long.pdf', container, viewer: { clientWidth: 500 }, onPageRendered: ({ pageNo }) => rendered.push(pageNo) });
+    assert.equal(result.pageCount, 12);
+    assert.deepEqual(rendered, [1]);
+    assert.deepEqual(pdfDocument.calls, [1, 1]);
+    const page3 = observer.observed.find(slot => slot.dataset.page === '3');
+    observer.callback([{ isIntersecting: true, target: page3 }]);
+    await new Promise(resolve => setTimeout(resolve, 0));
+    assert.deepEqual(rendered, [1, 3]);
+    assert.deepEqual(pdfDocument.calls, [1, 1, 3]);
+    viewer.dispose(container);
+    assert.equal(observer.disconnected, true);
+    assert.equal(destroyed, 1);
+    observer.callback([{ isIntersecting: true, target: page3 }]);
+    await new Promise(resolve => setTimeout(resolve, 0));
+    assert.deepEqual(rendered, [1, 3]);
+  }
+
+  {
+    const pdfDocument = fakePdfDocument(3);
+    const { viewer } = loadViewer(pdfDocument);
+    const container = createElement('div');
+    let release;
+    const pending = viewer.renderVisiblePages({ url: '/slow.pdf', dataLoader: () => new Promise(resolve => { release = resolve; }), container, viewer: { clientWidth: 500 } });
+    viewer.dispose(container);
+    release(new Uint8Array([1]));
+    assert.equal(await pending, null);
     assert.deepEqual(pdfDocument.calls, []);
   }
 

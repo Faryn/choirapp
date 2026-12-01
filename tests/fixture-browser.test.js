@@ -2,18 +2,19 @@
 const assert = require('node:assert/strict');
 const { spawn } = require('node:child_process');
 const net = require('node:net');
-const { chromium } = require('playwright');
+const { chromium, webkit } = require('playwright');
 
-function pdfFixture() {
+function pdfFixture(pageCount = 12) {
   const parts = ['%PDF-1.4\n'];
   const offsets = [0];
-  const stream = 'BT /F1 24 Tf 30 130 Td (Test score) Tj ET\n';
+  const stream = 'BT /F1 24 Tf 30 400 Td (Test score) Tj ET\n';
+  const pageRefs = Array.from({ length: pageCount }, (_, i) => `${5 + i} 0 R`).join(' ');
   const objects = [
     '<< /Type /Catalog /Pages 2 0 R >>',
-    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
-    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 200] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>',
+    `<< /Type /Pages /Kids [${pageRefs}] /Count ${pageCount} >>`,
     '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
     `<< /Length ${Buffer.byteLength(stream)} >>\nstream\n${stream}endstream`,
+    ...Array.from({ length: pageCount }, () => '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 500] /Resources << /Font << /F1 3 0 R >> >> /Contents 4 0 R >>'),
   ];
   for (const [i, body] of objects.entries()) {
     offsets.push(Buffer.byteLength(parts.join('')));
@@ -55,16 +56,20 @@ async function main() {
     assert.match(response.headers.get('content-security-policy'), /default-src 'self'/);
     assert.equal(response.headers.get('x-content-type-options'), 'nosniff');
     await response.arrayBuffer();
-    browser = await chromium.launch({ headless: true, args: ['--no-sandbox'] });
-    const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    const useWebKit = process.env.CHOIR_BROWSER === 'webkit';
+    browser = await (useWebKit ? webkit : chromium).launch({ headless: true, ...(useWebKit ? {} : { args: ['--no-sandbox'] }) });
+    const context = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
     const page = await context.newPage();
     const errors = []; page.on('pageerror', err => errors.push(err.message));
     const audio = wavFixture(), pdf = pdfFixture();
     const entry = { song: 'Fixture song', files: [{ name: 'Voice A.mp3', url: 'fixture.mp3', group: 'main', fingerprint: '1', timelineOffset: 0 }, { name: 'Voice B.mp3', url: 'fixture2.mp3', group: 'main', fingerprint: '1', timelineOffset: 1 }], score: { name: 'Score.pdf', url: 'fixture.pdf', fingerprint: '1' }, sections: [{ name: 'A', start: 0 }] };
+    const second = { ...entry, song: 'Second fixture', files: [{ ...entry.files[0], url: 'slow-track.mp3' }], score: { name: 'Other.pdf', url: 'slow.pdf', fingerprint: '2' } };
     await page.route('**/*', async route => {
       const path = new URL(route.request().url()).pathname;
-      if (path.endsWith('/repertoire.json')) return route.fulfill({ json: [entry] });
-      if (path.endsWith('.mp3')) return route.fulfill({ status: 200, contentType: 'audio/wav', body: audio });
+      if (path.endsWith('/repertoire.json')) return route.fulfill({ json: [entry, second] });
+      if (path.endsWith('slow-track.mp3')) await new Promise(resolve => setTimeout(resolve, 600));
+      if (path.endsWith('.mp3')) return route.fulfill({ status: 200, contentType: 'audio/wav', body: audio }).catch(() => {});
+      if (path.endsWith('slow.pdf')) await new Promise(resolve => setTimeout(resolve, 300));
       if (path.endsWith('.pdf')) return route.fulfill({ status: 200, contentType: 'application/pdf', body: pdf });
       if (path.endsWith('waveforms.json') || path.includes('/waveforms/')) return route.fulfill({ json: {} });
       return route.continue();
@@ -73,7 +78,29 @@ async function main() {
     await page.goto(origin, { waitUntil: 'domcontentloaded' });
     await page.locator('#songSelect option').first().waitFor({ state: 'attached' });
     await page.locator('.score-page').first().waitFor();
-    assert.equal(await page.locator('#songSelect option').count(), 1);
+    if (process.env.CHOIR_SCREENSHOT) await page.locator('.score-page-slot').first().screenshot({ path: process.env.CHOIR_SCREENSHOT });
+    assert.equal(await page.locator('#songSelect option').count(), 2);
+    assert.equal(await page.locator('.score-page-slot').count(), 12);
+    assert.equal(await page.locator('canvas.score-page').count(), 1, 'only the first score page is rendered initially');
+    await page.locator('.score-page-slot').nth(8).scrollIntoViewIfNeeded();
+    await page.locator('.score-page-slot').nth(8).locator('canvas').waitFor();
+    await page.waitForFunction(() => /Page 9\/12/.test(document.querySelector('#pageBadge')?.textContent || ''));
+    assert.ok(await page.locator('canvas.score-page').count() < 12, 'unseen pages remain unrendered');
+    await page.setViewportSize({ width: 600, height: 844 });
+    await page.waitForTimeout(600);
+    await page.waitForFunction(() => /Page (8|9|10)\/12/.test(document.querySelector('#pageBadge')?.textContent || ''));
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.waitForTimeout(600);
+    await page.locator('#songSelect').selectOption({ index: 1 });
+    await page.waitForFunction(() => /Second fixture/.test(document.querySelector('#currentSongTitle')?.textContent || ''));
+    await page.locator('#songSelect').selectOption({ index: 0 });
+    await page.waitForFunction(() => document.querySelector('#scoreName')?.textContent.includes('Score.pdf'));
+    await page.locator('.score-page-slot').first().locator('canvas').waitFor();
+    await page.waitForTimeout(500);
+    assert.ok((await page.locator('#scoreName').textContent()).includes('Score.pdf'), 'stale score must not replace the current one');
+    await page.waitForTimeout(700);
+    assert.equal(await page.locator('#currentSongTitle').textContent(), 'Fixture song', 'stale audio must not replace the current song');
+    assert.equal(await page.locator('#trackSelect option').count(), 2);
     await page.waitForFunction(() => /loaded|ready/.test(document.querySelector('#status')?.textContent || ''));
     await page.locator('#play').click();
     await page.waitForFunction(() => /^playing/.test(document.querySelector('#status')?.textContent || ''));

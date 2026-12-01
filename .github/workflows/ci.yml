@@ -43,10 +43,12 @@ jobs:
       - name: Install browser test dependencies
         run: |
           npm ci
-          npx playwright install --with-deps chromium
+          npx playwright install --with-deps chromium webkit
       - name: Run self-contained browser and HTTP smoke
         timeout-minutes: 5
-        run: npm run test:browser-fixture
+        run: |
+          npm run test:browser-fixture
+          CHOIR_BROWSER=webkit npm run test:browser-fixture
       - name: Validate tracked section files
         run: |
           python - <<'PY'

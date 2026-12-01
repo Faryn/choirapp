@@ -88,6 +88,33 @@ function notFound() {
     assert.equal(result, null);
   }
 
+  {
+    const helper = loadHelper();
+    const pending = new Map();
+    let resolveOld, resolveNew, count = 0;
+    const old = helper.dedupePendingLoad(pending, 'song', () => { count++; return new Promise(resolve => { resolveOld = resolve; }); });
+    const duplicate = helper.dedupePendingLoad(pending, 'song', () => { count++; });
+    assert.equal(old, duplicate);
+    await Promise.resolve();
+    assert.equal(count, 1);
+    pending.clear();
+    const newer = helper.dedupePendingLoad(pending, 'song', () => new Promise(resolve => { resolveNew = resolve; }));
+    await Promise.resolve();
+    resolveOld('old');
+    assert.equal(await old, 'old');
+    assert.equal(pending.get('song'), newer, 'old completion must not delete newer load');
+    resolveNew('new');
+    assert.equal(await newer, 'new');
+    assert.equal(pending.size, 0);
+  }
+  {
+    let calls = 0;
+    const helper = loadHelper(async () => { calls++; return notFound(); });
+    const result = await helper.loadSongWaveforms({ song: { song: 'Old', files: [] }, assetUrl: path => path, aggregateCache: null, shouldUseResult: () => false });
+    assert.equal(result, null);
+    assert.equal(calls, 1, 'stale load must not start fallback request');
+  }
+
   console.log('repertoire-data tests ok');
 })().catch((err) => {
   console.error(err);

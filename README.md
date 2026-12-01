@@ -136,3 +136,10 @@ against a temporary local server with generated audio and a generated PDF. It
 does not require or modify household media. CI runs this alongside unit tests.
 The existing browser and HTTP contract checks exercise the richer local test
 repertoire separately; they require the test instance and its media.
+
+The practice score viewer renders the first page first and renders additional
+pages as they enter the score viewport. Rendered pages remain available while
+scrolling back. The PDF data may still be downloaded in full; page-coder keeps
+its separate single-page renderer. The fixture browser smoke covers long-score
+scrolling, resize, rapid song changes, and track switching in Chromium and
+WebKit (`CHOIR_BROWSER=webkit`).

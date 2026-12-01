@@ -2,6 +2,7 @@
   const PDFJS_VERSION = '6.2.108';
   let pdfjsPromise = null;
   let pdfJsLoader = null;
+  const activeRenders = new WeakMap();
 
   function configure(options = {}) {
     pdfJsLoader = options.pdfJsLoader || pdfJsLoader;
@@ -125,10 +126,94 @@
     }
   }
 
+  function dispose(container) {
+    const state = activeRenders.get(container);
+    if (!state) return;
+    state.cancelled = true;
+    state.observer?.disconnect();
+    if (state.pdfDocument?.destroy) void Promise.resolve(state.pdfDocument.destroy()).catch(() => {});
+    activeRenders.delete(container);
+  }
+
+  async function renderVisiblePages({ url, dataLoader, container, viewer, minWidth = 280, padding = 20,
+    messageClass = 'message', loadingMessage = 'Loading score...',
+    errorMessage = 'Could not render the score here.', isCurrent = () => true,
+    onPageRendered = () => {}, onComplete = () => {}, onError = () => {}, onSlotsReady = () => {},
+  }) {
+    dispose(container);
+    const state = { cancelled: false, observer: null, pdfDocument: null };
+    activeRenders.set(container, state);
+    const current = () => !state.cancelled && isCurrent() && activeRenders.get(container) === state;
+    showMessage(container, loadingMessage, messageClass);
+    try {
+      const data = dataLoader ? await dataLoader(url) : null;
+      if (!current()) return null;
+      const pdfDocument = await loadDocument(data ? { data } : { url });
+      state.pdfDocument = pdfDocument;
+      if (!current()) { if (pdfDocument.destroy) await pdfDocument.destroy(); return null; }
+      const firstPage = await pdfDocument.getPage(1);
+      if (!current()) return null;
+      const viewport = firstPage.getViewport({ scale: 1 });
+      const width = availableWidth(viewer, { minWidth, padding });
+      const aspect = viewport.width / viewport.height;
+      container.innerHTML = '';
+      const slots = [];
+      for (let pageNo = 1; pageNo <= pdfDocument.numPages; pageNo += 1) {
+        const slot = document.createElement('div');
+        slot.className = 'score-page-slot';
+        slot.dataset.page = String(pageNo);
+        slot.style.width = `${width}px`;
+        slot.style.aspectRatio = `${aspect}`;
+        container.appendChild(slot);
+        slots.push(slot);
+      }
+      onSlotsReady({ slots, pageCount: pdfDocument.numPages, width });
+      const rendering = new Set();
+      const rendered = new Set();
+      async function renderSlot(pageNo) {
+        if (!current() || rendered.has(pageNo) || rendering.has(pageNo)) return;
+        rendering.add(pageNo);
+        try {
+          const slot = slots[pageNo - 1];
+          const result = await renderPage({ pdfDocument, pageNo, container: slot, viewer, minWidth, padding, isCurrent: current });
+          if (!result || !current()) return;
+          slot.style.aspectRatio = `${result.canvas.width / result.canvas.height}`;
+          rendered.add(pageNo);
+          state.observer?.unobserve(slot);
+          onPageRendered(result);
+        } catch (error) {
+          if (pageNo === 1) throw error;
+          if (current()) { console.warn('PDF.js page render failed', error); showMessage(slots[pageNo - 1], errorMessage, messageClass); onError(error); }
+        } finally { rendering.delete(pageNo); }
+      }
+      // Render the first page before observing later pages: this guarantees the
+      // initial view gets priority without decoding the rest of the document.
+      await renderSlot(1);
+      if (!current()) return null;
+      if (typeof window.IntersectionObserver === 'function') {
+        state.observer = new window.IntersectionObserver(entries => {
+          for (const entry of entries) if (entry.isIntersecting) void renderSlot(Number(entry.target.dataset.page));
+        }, { root: viewer, rootMargin: '0px', threshold: 0 });
+        slots.slice(1).forEach(slot => state.observer.observe(slot));
+      } else {
+        // Browsers without IntersectionObserver still retain a usable score.
+        for (let pageNo = 2; pageNo <= slots.length; pageNo += 1) await renderSlot(pageNo);
+      }
+      const result = { pdfDocument, pageCount: pdfDocument.numPages, width };
+      onComplete(result);
+      return result;
+    } catch (error) {
+      if (current()) { console.warn('PDF.js score render failed', error); showMessage(container, errorMessage, messageClass); onError(error); }
+      return null;
+    }
+  }
+
   window.ChoirPdfViewer = Object.freeze({
     configure,
     loadDocument,
     renderAllPages,
+    renderVisiblePages,
+    dispose,
     renderPage,
     showMessage,
   });

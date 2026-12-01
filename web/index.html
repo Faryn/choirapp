@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>choir app</title>
   <meta name="theme-color" content="#f4f2ed" />
-  <link rel="stylesheet" href="./vendor/choir/rehearsal.css?v=20261110-3" />
+  <link rel="stylesheet" href="./vendor/choir/rehearsal.css?v=20261201-1" />
   <link rel="stylesheet" href="./vendor/choir/system-theme.css?v=20261110-3" />
   <script defer src="./vendor/choir/system-theme.js?v=20261110-1"></script>
   <script defer src="./vendor/choir/rehearsal-layout.js?v=20261110-1"></script>
@@ -166,8 +166,8 @@
   </div>
 
 <script src="./vendor/choir/url-policy.js?v=20260628-2"></script>
-<script src="./vendor/choir/repertoire-data.js?v=20260629-1"></script>
-<script src="./vendor/choir/pdf-viewer.js?v=20260801-1"></script>
+<script src="./vendor/choir/repertoire-data.js?v=20261201-1"></script>
+<script src="./vendor/choir/pdf-viewer.js?v=20261201-1"></script>
 <script src="./vendor/choir/practice-settings.js?v=20260629-1"></script>
 <script src="./vendor/choir/media-cache.js?v=20260629-1"></script>
 <script src="./vendor/choir/practice-domain.js?v=20261201-1"></script>
@@ -459,7 +459,7 @@
   }
 
   function updatePageBadge() {
-    const pages = [...el.scorePages.querySelectorAll('.score-page')];
+    const pages = [...el.scorePages.querySelectorAll('.score-page-slot')];
     if (!pages.length) {
       el.pageBadge.textContent = 'Page —';
       return;
@@ -481,8 +481,8 @@
     el.pageBadge.textContent = `Page ${bestIdx + 1}/${pages.length}`;
   }
 
-  async function renderPdfPages(url, token) {
-    const result = await pdfViewer.renderAllPages({
+  async function renderPdfPages(url, token, restoreScrollRatio = null) {
+    const result = await pdfViewer.renderVisiblePages({
       url,
       dataLoader: loadPdfData,
       container: el.scorePages,
@@ -493,6 +493,10 @@
       loadingMessage: 'Loading score…',
       errorMessage: 'Could not render the score here. Use “Open PDF” above.',
       isCurrent: () => token === scoreRenderToken,
+      onSlotsReady: ({ slots }) => {
+        if (restoreScrollRatio !== null) el.scoreViewer.scrollTop = restoreScrollRatio * Math.max(0, el.scoreViewer.scrollHeight - el.scoreViewer.clientHeight);
+        updatePageBadge();
+      },
       onPageRendered: updatePageBadge,
       onComplete: ({ width }) => {
         scoreRenderedWidth = width;
@@ -510,6 +514,7 @@
       el.scoreOpen.href = '#';
       el.scoreName.textContent = '— no PDF found';
       el.pageBadge.textContent = 'Page —';
+      pdfViewer.dispose(el.scorePages);
       el.scorePages.innerHTML = '';
       el.scorePanel.classList.add('hidden');
       return;
@@ -1184,9 +1189,7 @@
     if (tracks[idx]?.buffer) return tracks[idx];
 
     const pendingKey = `${currentSongKey || 'song'}::${currentGroup}::${idx}`;
-    if (pendingTrackLoads.has(pendingKey)) return pendingTrackLoads.get(pendingKey);
-
-    const loadPromise = (async () => {
+    return repertoireData.dedupePendingLoad(pendingTrackLoads, pendingKey, async () => {
       if (loadToken !== currentLoadToken) throw new DOMException('Stale track load', 'AbortError');
 
       const file = songTrackManifest[idx];
@@ -1196,6 +1199,7 @@
 
       try {
         const cached = await mediaCache.getAudio(cacheKey);
+        if (loadToken !== currentLoadToken) throw new DOMException('Stale track load', 'AbortError');
         if (cached?.arrayBuffer) {
           arr = cached.arrayBuffer;
           loadedFromPersistentCache = true;
@@ -1203,6 +1207,7 @@
           updateTrackCacheDisplay();
         }
       } catch (err) {
+        if (err?.name === 'AbortError') throw err;
         console.warn('cache read failed', err);
       }
 
@@ -1222,9 +1227,11 @@
             arrayBuffer: arr,
             cachedAt: Date.now(),
           });
+          if (loadToken !== currentLoadToken) throw new DOMException('Stale track load', 'AbortError');
           trackCacheState[idx] = true;
           updateTrackCacheDisplay();
         } catch (err) {
+          if (err?.name === 'AbortError') throw err;
           console.warn('cache write failed', err);
         }
       }
@@ -1249,10 +1256,7 @@
       track.fromPersistentCache = loadedFromPersistentCache;
       updateTrackCacheDisplay();
       return track;
-    })().finally(() => pendingTrackLoads.delete(pendingKey));
-
-    pendingTrackLoads.set(pendingKey, loadPromise);
-    return loadPromise;
+    });
   }
 
   async function warmDecodeSongTracks(startIdx = 1) {
@@ -1818,7 +1822,9 @@
     scoreResizeTimer = setTimeout(() => {
       const settledWidth = Math.max(280, el.scoreViewer.clientWidth - 20);
       if (Math.abs(settledWidth - scoreRenderedWidth) >= 12) {
-        renderPdfPages(currentScoreUrl, ++scoreRenderToken);
+        const maxScroll = Math.max(0, el.scoreViewer.scrollHeight - el.scoreViewer.clientHeight);
+        const scrollRatio = maxScroll ? el.scoreViewer.scrollTop / maxScroll : 0;
+        renderPdfPages(currentScoreUrl, ++scoreRenderToken, scrollRatio);
       }
     }, 220);
   }
