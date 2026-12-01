@@ -83,7 +83,8 @@ async function main() {
     if (process.env.CHOIR_SCREENSHOT) await page.locator('.score-page-slot').first().screenshot({ path: process.env.CHOIR_SCREENSHOT });
     assert.equal(await page.locator('#songSelect option').count(), 2);
     assert.equal(await page.locator('.score-page-slot').count(), 12);
-    assert.equal(await page.locator('canvas.score-page').count(), 1, 'only the first score page is rendered initially');
+    assert.ok(await page.locator('canvas.score-page').count() < 12, 'only nearby score pages are rendered initially');
+    assert.ok(await page.locator('.score-page-slot[data-state=loading]').count() > 0, 'unrendered pages indicate loading');
     await page.locator('.score-page-slot').nth(8).scrollIntoViewIfNeeded();
     await page.locator('.score-page-slot').nth(8).locator('canvas').waitFor();
     await page.waitForFunction(() => /Page 9\/12/.test(document.querySelector('#pageBadge')?.textContent || ''));

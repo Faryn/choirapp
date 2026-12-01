@@ -15,6 +15,8 @@ function createElement(tagName) {
     width: 0,
     height: 0,
     innerHTML: '',
+    setAttribute(name, value) { this[name] = value; },
+    removeAttribute(name) { delete this[name]; },
     appendChild(child) {
       this.children.push(child);
       return child;
@@ -133,7 +135,7 @@ function fakePdfDocument(pageCount = 2) {
     const { viewer, context } = loadViewer(pdfDocument);
     let observer;
     context.window.IntersectionObserver = class {
-      constructor(callback) { this.callback = callback; this.observed = []; observer = this; }
+      constructor(callback, options) { this.callback = callback; this.options = options; this.observed = []; observer = this; }
       observe(target) { this.observed.push(target); }
       unobserve(target) { this.observed = this.observed.filter(item => item !== target); }
       disconnect() { this.disconnected = true; }
@@ -144,10 +146,13 @@ function fakePdfDocument(pageCount = 2) {
     assert.equal(result.pageCount, 12);
     assert.deepEqual(rendered, [1]);
     assert.deepEqual(pdfDocument.calls, [1, 1]);
+    assert.equal(observer.options.rootMargin, '100% 0px');
+    assert.equal(container.children[2].dataset.state, 'loading');
     const page3 = observer.observed.find(slot => slot.dataset.page === '3');
     observer.callback([{ isIntersecting: true, target: page3 }]);
     await new Promise(resolve => setTimeout(resolve, 0));
     assert.deepEqual(rendered, [1, 3]);
+    assert.equal(page3.dataset.state, 'ready');
     assert.deepEqual(pdfDocument.calls, [1, 1, 3]);
     viewer.dispose(container);
     assert.equal(observer.disconnected, true);

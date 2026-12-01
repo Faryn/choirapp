@@ -162,6 +162,8 @@
         const slot = document.createElement('div');
         slot.className = 'score-page-slot';
         slot.dataset.page = String(pageNo);
+        slot.dataset.state = 'loading';
+        slot.setAttribute('aria-label', `Loading page ${pageNo}`);
         slot.style.width = `${width}px`;
         slot.style.aspectRatio = `${aspect}`;
         container.appendChild(slot);
@@ -178,12 +180,14 @@
           const result = await renderPage({ pdfDocument, pageNo, container: slot, viewer, minWidth, padding, isCurrent: current });
           if (!result || !current()) return;
           slot.style.aspectRatio = `${result.canvas.width / result.canvas.height}`;
+          slot.dataset.state = 'ready';
+          slot.removeAttribute('aria-label');
           rendered.add(pageNo);
           state.observer?.unobserve(slot);
           onPageRendered(result);
         } catch (error) {
           if (pageNo === 1) throw error;
-          if (current()) { console.warn('PDF.js page render failed', error); showMessage(slots[pageNo - 1], errorMessage, messageClass); onError(error); }
+          if (current()) { const slot = slots[pageNo - 1]; slot.dataset.state = 'error'; slot.removeAttribute('aria-label'); console.warn('PDF.js page render failed', error); showMessage(slot, errorMessage, messageClass); onError(error); }
         } finally { rendering.delete(pageNo); }
       }
       // Render the first page before observing later pages: this guarantees the
@@ -193,7 +197,7 @@
       if (typeof window.IntersectionObserver === 'function') {
         state.observer = new window.IntersectionObserver(entries => {
           for (const entry of entries) if (entry.isIntersecting) void renderSlot(Number(entry.target.dataset.page));
-        }, { root: viewer, rootMargin: '0px', threshold: 0 });
+        }, { root: viewer, rootMargin: '100% 0px', threshold: 0 });
         slots.slice(1).forEach(slot => state.observer.observe(slot));
       } else {
         // Browsers without IntersectionObserver still retain a usable score.

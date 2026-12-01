@@ -107,7 +107,8 @@ summary { cursor: pointer; user-select: none; }
 .score-actions { display: flex; align-items: center; gap: 16px; }
 .score-viewer { height: max(320px, calc(100svh - var(--player-height) - 64px)); min-height: 320px; border: 1px solid var(--border); border-radius: 8px; overflow-y: auto; -webkit-overflow-scrolling: touch; touch-action: pan-y; background: var(--score-surround); padding: 16px; }
 .score-pages { display: grid; gap: 24px; justify-items: center; }
-.score-page-slot { max-width: 100%; background: #fff; box-shadow: 0 2px 6px rgb(0 0 0 / 8%); }
+.score-page-slot { position: relative; max-width: 100%; background: #fff; box-shadow: 0 2px 6px rgb(0 0 0 / 8%); }
+.score-page-slot[data-state="loading"]::after { content: "Loading page " attr(data-page) "…"; position: absolute; inset: 0; display: grid; place-items: center; color: #555; background: #fff; font-size: 0.9rem; }
 .score-page { width: 100%; max-width: 100%; height: auto; background: #fff; border-radius: 0; box-shadow: 0 2px 6px rgb(0 0 0 / 8%); }
 .score-message { padding: 24px; text-align: center; color: var(--muted); }
 .hidden { display: none; }

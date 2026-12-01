@@ -20,7 +20,7 @@ async function get(path) {
   assert.equal(index.headers.get('x-frame-options'), 'DENY');
 
   const html = await index.text();
-  assert.match(html, /vendor\/choir\/rehearsal\.css\?v=20261201-1/);
+  assert.match(html, /vendor\/choir\/rehearsal\.css\?v=20261201-2/);
   assert.match(html, /vendor\/choir\/rehearsal-layout\.js\?v=20261110-1/);
   const rehearsalCss = await get('vendor/choir/rehearsal.css?v=20261201-2');
   assert.match(rehearsalCss.headers.get('content-type') || '', /text\/css/);
@@ -35,7 +35,7 @@ async function get(path) {
   assert.match(coderHtml, /coder-theme\.css\?v=20261110-1/);
   assert.match(html, /vendor\/choir\/url-policy\.js\?v=20260628-2/);
   assert.match(html, /vendor\/choir\/repertoire-data\.js\?v=20261201-1/);
-  assert.match(html, /vendor\/choir\/pdf-viewer\.js\?v=20261201-2/);
+  assert.match(html, /vendor\/choir\/pdf-viewer\.js\?v=20261201-3/);
   assert.match(html, /vendor\/choir\/practice-settings\.js\?v=20260629-1/);
   assert.match(html, /vendor\/choir\/media-cache\.js\?v=20260629-1/);
   assert.match(html, /vendor\/choir\/practice-domain\.js\?v=20261201-2/);
@@ -110,7 +110,7 @@ async function get(path) {
   const alientoHtml = await alientoPage.text();
   assert.match(alientoHtml, /vendor\/choir\/url-policy\.js\?v=20260628-2/);
   assert.match(alientoHtml, /vendor\/choir\/repertoire-data\.js\?v=20261201-1/);
-  assert.match(alientoHtml, /vendor\/choir\/pdf-viewer\.js\?v=20261201-2/);
+  assert.match(alientoHtml, /vendor\/choir\/pdf-viewer\.js\?v=20261201-3/);
   assert.match(alientoHtml, /vendor\/choir\/practice-settings\.js\?v=20260629-1/);
   assert.match(alientoHtml, /vendor\/choir\/media-cache\.js\?v=20260629-1/);
   assert.match(alientoHtml, /vendor\/choir\/practice-domain\.js\?v=20261201-2/);
