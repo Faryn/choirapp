@@ -170,7 +170,7 @@
 <script src="./vendor/choir/pdf-viewer.js?v=20260801-1"></script>
 <script src="./vendor/choir/practice-settings.js?v=20260629-1"></script>
 <script src="./vendor/choir/media-cache.js?v=20260629-1"></script>
-<script src="./vendor/choir/practice-domain.js?v=20261113-1"></script>
+<script src="./vendor/choir/practice-domain.js?v=20261201-1"></script>
 <script src="./vendor/choir/audio-engine.js?v=20261201-1"></script>
 <script src="./vendor/choir/media-session.js?v=20260710-1"></script>
 <script src="./vendor/choir/playback-controller.js?v=20261118-2"></script>
@@ -1465,8 +1465,6 @@
     const previousDuration = dur();
     const previousOffset = fixedTimelineOffset(currentTrackIndex);
     const nextOffset = fixedTimelineOffset(next);
-    const fixedDelta = previousOffset !== null && nextOffset !== null ? nextOffset - previousOffset : null;
-    const wasFullLoop = A <= 0.001 && Math.abs(B - previousDuration) < 0.1;
     const wasPlaying = isPlaying;
     if (wasPlaying) {
       stopPlayback();
@@ -1475,12 +1473,14 @@
 
     currentTrackIndex = next;
     buffer = tracks[next].buffer;
-    if (fixedDelta !== null) {
-      if (wasFullLoop) { A = 0; B = buffer.duration; }
-      else { A = clamp(A + fixedDelta, 0, buffer.duration); B = clamp(B + fixedDelta, 0, buffer.duration); }
-    }
-    pausedAt = clamp(prevMasterPos + (preservePos && fixedDelta !== null ? fixedDelta : 0), 0, dur() || prevMasterPos || 0);
-    S = clamp(pausedAt, A, B || dur() || pausedAt || 0);
+    const switched = practiceDomain.trackSwitchPosition({
+      previousPosition: prevMasterPos, previousDuration, newDuration: dur(), newBufferDuration: buffer.duration,
+      previousOffset, nextOffset, loopStart: A, loopEnd: B, preservePos,
+    });
+    A = switched.start;
+    B = switched.end;
+    pausedAt = switched.pausedAt;
+    S = switched.position;
     enforce();
     populateSectionLoopControls();
     render();

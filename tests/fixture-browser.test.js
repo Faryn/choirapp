@@ -60,7 +60,7 @@ async function main() {
     const page = await context.newPage();
     const errors = []; page.on('pageerror', err => errors.push(err.message));
     const audio = wavFixture(), pdf = pdfFixture();
-    const entry = { song: 'Fixture song', files: [{ name: 'Voice A.mp3', url: 'fixture.mp3', group: 'A', fingerprint: '1' }], score: { name: 'Score.pdf', url: 'fixture.pdf', fingerprint: '1' }, sections: [{ name: 'A', start: 0 }] };
+    const entry = { song: 'Fixture song', files: [{ name: 'Voice A.mp3', url: 'fixture.mp3', group: 'main', fingerprint: '1', timelineOffset: 0 }, { name: 'Voice B.mp3', url: 'fixture2.mp3', group: 'main', fingerprint: '1', timelineOffset: 1 }], score: { name: 'Score.pdf', url: 'fixture.pdf', fingerprint: '1' }, sections: [{ name: 'A', start: 0 }] };
     await page.route('**/*', async route => {
       const path = new URL(route.request().url()).pathname;
       if (path.endsWith('/repertoire.json')) return route.fulfill({ json: [entry] });
@@ -78,6 +78,9 @@ async function main() {
     await page.locator('#play').click();
     await page.waitForFunction(() => /^playing/.test(document.querySelector('#status')?.textContent || ''));
     await page.locator('#pause').click();
+    await page.locator('#trackSelect').selectOption({ index: 1 });
+    await page.waitForFunction(() => /switched/.test(document.querySelector('#status')?.textContent || ''));
+    assert.equal(await page.locator('#trackSelect').inputValue(), '1');
     await page.goto(`${origin}/page-coder.html`, { waitUntil: 'domcontentloaded' });
     await page.locator('#songSelect option').first().waitFor({ state: 'attached' });
     await page.locator('.score-page').first().waitFor();

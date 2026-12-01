@@ -38,7 +38,7 @@ async function get(path) {
   assert.match(html, /vendor\/choir\/pdf-viewer\.js\?v=20260801-1/);
   assert.match(html, /vendor\/choir\/practice-settings\.js\?v=20260629-1/);
   assert.match(html, /vendor\/choir\/media-cache\.js\?v=20260629-1/);
-  assert.match(html, /vendor\/choir\/practice-domain\.js\?v=20261113-1/);
+  assert.match(html, /vendor\/choir\/practice-domain\.js\?v=20261201-1/);
   assert.match(html, /vendor\/choir\/audio-engine\.js\?v=20261201-1/);
   assert.match(html, /vendor\/choir\/media-session\.js\?v=20260710-1/);
   assert.match(html, /vendor\/choir\/playback-controller\.js\?v=20261118-2/);
@@ -113,7 +113,7 @@ async function get(path) {
   assert.match(alientoHtml, /vendor\/choir\/pdf-viewer\.js\?v=20260801-1/);
   assert.match(alientoHtml, /vendor\/choir\/practice-settings\.js\?v=20260629-1/);
   assert.match(alientoHtml, /vendor\/choir\/media-cache\.js\?v=20260629-1/);
-  assert.match(alientoHtml, /vendor\/choir\/practice-domain\.js\?v=20261113-1/);
+  assert.match(alientoHtml, /vendor\/choir\/practice-domain\.js\?v=20261201-1/);
 
   const alientoManifest = await get('data/repertoire/02_Aliento/repertoire.json');
   const aliento = await alientoManifest.json();

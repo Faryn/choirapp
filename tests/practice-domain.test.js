@@ -124,3 +124,13 @@ console.log('practice-domain tests ok');
   assert.equal(longer[0].start, 91.288);
   assert.equal(domain.snapToSegmentMarker({ seconds: 91.3, duration: 372, sections: longer, timelineWidth: 800 }), 91.288);
 }
+
+{
+  const base = { previousPosition: 35, previousDuration: 100, newDuration: 110, newBufferDuration: 110, previousOffset: 2, nextOffset: 7, loopStart: 10, loopEnd: 50 };
+  const switchPos = (overrides = {}) => JSON.parse(JSON.stringify(domain.trackSwitchPosition({ ...base, ...overrides })));
+  assert.deepEqual(switchPos(), { start: 15, end: 55, pausedAt: 40, position: 40 });
+  assert.deepEqual(switchPos({ loopStart: 0, loopEnd: 100 }), { start: 0, end: 110, pausedAt: 40, position: 40 });
+  assert.deepEqual(switchPos({ nextOffset: null }), { start: 10, end: 50, pausedAt: 35, position: 35 });
+  assert.deepEqual(switchPos({ preservePos: false }), { start: 15, end: 55, pausedAt: 0, position: 15 });
+  assert.deepEqual(switchPos({ previousPosition: 109, loopStart: 90, loopEnd: 100 }), { start: 95, end: 105, pausedAt: 110, position: 105 });
+}

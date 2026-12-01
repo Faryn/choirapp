@@ -106,72 +106,76 @@ def load_sections(song_dir: Path) -> list[dict]:
     return sorted(sections, key=lambda item: item["start"])
 
 
+def _file_metadata(path: Path, song_dir: Path, root: Path, public_prefix: str) -> dict:
+    stat = path.stat()
+    return {
+        'name': os.path.relpath(path, song_dir).replace(os.sep, '/'),
+        'url': public_file_url(path, root, public_prefix),
+        'fingerprint': f"{int(stat.st_mtime)}-{stat.st_size}",
+        'size': stat.st_size,
+        'mtime': int(stat.st_mtime),
+    }
+
+
+def _collect_scores(song_dir: Path, root: Path, public_prefix: str) -> list[dict]:
+    scores = [_file_metadata(path, song_dir, root, public_prefix) for path in sorted(song_dir.iterdir())
+              if path.is_file() and path.suffix.lower() in SCORE_EXTS]
+    return sorted(scores, key=score_sort_key)
+
+
+def _collect_audio(song_dir: Path, root: Path, public_prefix: str) -> list[dict]:
+    files = []
+    for path in sorted(song_dir.rglob('*')):
+        if path.is_file() and path.suffix.lower() in AUDIO_EXTS:
+            item = _file_metadata(path, song_dir, root, public_prefix)
+            item['group'] = infer_group(item['name'])
+            files.append(item)
+    return files
+
+
+def _apply_authored_metadata(song_dir: Path, files: list[dict]) -> None:
+    version_path = song_dir / "version-groups.json"
+    version_groups = json.loads(version_path.read_text(encoding="utf-8")) if version_path.exists() else {}
+    section_path = song_dir / 'sections.json'
+    section_data = json.loads(section_path.read_text(encoding='utf-8')) if section_path.exists() else {}
+    timeline_offsets = section_data.get('timelineOffsets', {}) if isinstance(section_data, dict) else {}
+    for file in files:
+        offset = timeline_offsets.get(file['name'])
+        if isinstance(offset, (int, float)) and not isinstance(offset, bool):
+            file['timelineOffset'] = offset
+        version = version_groups.get(file['name'])
+        if isinstance(version, str) and version.strip():
+            file['versionGroup'] = version.strip()
+
+
+def build_song_entry(song_dir: Path, root: Path, public_prefix: str) -> dict | None:
+    scores = _collect_scores(song_dir, root, public_prefix)
+    files = _collect_audio(song_dir, root, public_prefix)
+    _apply_authored_metadata(song_dir, files)
+    if not files:
+        return None
+    entry = {'song': song_dir.name, 'files': files}
+    if scores:
+        entry['score'] = scores[0]
+        entry['scoreCount'] = len(scores)
+    sections = load_sections(song_dir)
+    if sections:
+        entry['sections'] = sections
+    return entry
+
+
+def build_manifest(root: Path, public_prefix: str) -> list[dict]:
+    entries = (build_song_entry(song_dir, root, public_prefix) for song_dir in sorted(root.iterdir()) if song_dir.is_dir())
+    return [entry for entry in entries if entry is not None]
+
+
 def main() -> None:
     args = parse_args()
     root = path_absolute(args.root)
     web_dir = args.web_dir.resolve()
     public_prefix = infer_public_prefix(root, args.public_prefix)
     out = web_dir / "repertoire.json"
-
-    manifest = []
-    for song_dir in sorted([p for p in root.iterdir() if p.is_dir()]):
-        files = []
-        version_path = song_dir / "version-groups.json"
-        version_groups = json.loads(version_path.read_text(encoding="utf-8")) if version_path.exists() else {}
-        score_files = []
-        for path in sorted(song_dir.iterdir()):
-            if not path.is_file() or path.suffix.lower() not in SCORE_EXTS:
-                continue
-            st = path.stat()
-            display = os.path.relpath(path, song_dir).replace(os.sep, '/')
-            score_files.append({
-                'name': display,
-                'url': public_score_url(path, root, public_prefix),
-                'fingerprint': f"{int(st.st_mtime)}-{st.st_size}",
-                'size': st.st_size,
-                'mtime': int(st.st_mtime),
-            })
-        score_files.sort(key=score_sort_key)
-
-        for path in sorted(song_dir.rglob('*')):
-            if not path.is_file():
-                continue
-            if path.suffix.lower() not in AUDIO_EXTS:
-                continue
-            st = path.stat()
-            rel = public_audio_url(path, root, public_prefix)
-            display = os.path.relpath(path, song_dir).replace(os.sep, '/')
-            files.append({
-                'name': display,
-                'url': rel,
-                'fingerprint': f"{int(st.st_mtime)}-{st.st_size}",
-                'size': st.st_size,
-                'mtime': int(st.st_mtime),
-                'group': infer_group(display),
-            })
-        section_path = song_dir / 'sections.json'
-        section_data = json.loads(section_path.read_text(encoding='utf-8')) if section_path.exists() else {}
-        timeline_offsets = section_data.get('timelineOffsets', {}) if isinstance(section_data, dict) else {}
-        for file in files:
-            offset = timeline_offsets.get(file['name'])
-            if isinstance(offset, (int, float)) and not isinstance(offset, bool):
-                file['timelineOffset'] = offset
-            version = version_groups.get(file['name'])
-            if isinstance(version, str) and version.strip():
-                file['versionGroup'] = version.strip()
-        if files:
-            # The UI intentionally exposes one score PDF per song. If a folder has
-            # more than one PDF, pick the first deterministic match but record the
-            # count so we can surface that ambiguity later if needed.
-            entry = {'song': song_dir.name, 'files': files}
-            if score_files:
-                entry['score'] = score_files[0]
-                entry['scoreCount'] = len(score_files)
-            sections = load_sections(song_dir)
-            if sections:
-                entry['sections'] = sections
-            manifest.append(entry)
-
+    manifest = build_manifest(root, public_prefix)
     out.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding='utf-8')
     print(f'wrote {out} with {len(manifest)} songs')
 

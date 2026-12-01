@@ -37,7 +37,9 @@ jobs:
             node "$test"
           done
       - name: Run Python tests
-        run: python tests/weekly-tasks.test.py
+        run: |
+          python tests/weekly-tasks.test.py
+          python tests/manifest.test.py
       - name: Install browser test dependencies
         run: |
           npm ci

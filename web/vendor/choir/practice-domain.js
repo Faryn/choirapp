@@ -158,7 +158,24 @@
     return suffixes.length ? `${track.name} (${suffixes.join(', ')})` : track.name;
   }
 
+  function trackSwitchPosition({ previousPosition, previousDuration, newDuration, newBufferDuration, previousOffset, nextOffset, loopStart, loopEnd, preservePos = true }) {
+    const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
+    const delta = previousOffset !== null && nextOffset !== null ? nextOffset - previousOffset : null;
+    const fullLoop = loopStart <= 0.001 && Math.abs(loopEnd - previousDuration) < 0.1;
+    let start = loopStart;
+    let end = loopEnd;
+    if (delta !== null) {
+      if (fullLoop) { start = 0; end = newBufferDuration; }
+      else { start = clamp(start + delta, 0, newBufferDuration); end = clamp(end + delta, 0, newBufferDuration); }
+    }
+    const basePosition = preservePos ? previousPosition : 0;
+    const pausedAt = clamp(basePosition + (preservePos && delta !== null ? delta : 0), 0, newDuration || basePosition || 0);
+    const position = clamp(pausedAt, start, end || newDuration || pausedAt || 0);
+    return { start, end, pausedAt, position };
+  }
+
   window.ChoirPracticeDomain = Object.freeze({
+    trackSwitchPosition,
     audioFiles,
     normalizeSections,
     currentSectionAt,

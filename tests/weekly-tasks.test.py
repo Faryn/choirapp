@@ -70,5 +70,15 @@ Tickets fürs Herbstkonzert sind freigeschaltet
         })
 
 
+    def test_ignores_noise_and_stops_at_links(self):
+        message = "Wann\nWas\nInhalt\n19.00\nWarmup\n---\nSing\nLinksammlung\n20.00\nNot a row"
+        result = parse_weekly_plan(message)
+        self.assertEqual(result['items'], [{'time': '19:00', 'activity': 'Warmup', 'details': ['Sing']}])
+
+    def test_missing_headings_or_rows_returns_none(self):
+        self.assertIsNone(parse_weekly_plan('No schedule'))
+        self.assertIsNone(parse_weekly_plan('Wann\nWas\nInhalt\nLG'))
+
+
 if __name__ == "__main__":
     unittest.main()
