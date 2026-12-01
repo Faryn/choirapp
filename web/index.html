@@ -167,6 +167,7 @@
 
 <script src="./vendor/choir/url-policy.js?v=20260628-2"></script>
 <script src="./vendor/choir/repertoire-data.js?v=20261201-1"></script>
+<script src="./vendor/choir/score-previews.js?v=20261201-1"></script>
 <script src="./vendor/choir/pdf-viewer.js?v=20261201-3"></script>
 <script src="./vendor/choir/practice-settings.js?v=20260629-1"></script>
 <script src="./vendor/choir/media-cache.js?v=20260629-1"></script>
@@ -218,6 +219,8 @@
   const urlPolicy = window.ChoirUrlPolicy;
   const repertoireData = window.ChoirRepertoireData;
   const pdfViewer = window.ChoirPdfViewer;
+  const scorePreviews = window.ChoirScorePreviews;
+  let usingScorePreview = false;
   const practiceSettings = window.ChoirPracticeSettings;
   const mediaCache = window.ChoirMediaCache;
   const practiceDomain = window.ChoirPracticeDomain;
@@ -481,7 +484,32 @@
     el.pageBadge.textContent = `Page ${bestIdx + 1}/${pages.length}`;
   }
 
-  async function renderPdfPages(url, token, restoreScrollRatio = null) {
+  async function renderPdfPages(url, token, restoreScrollRatio = null, skipPreview = false) {
+    scorePreviews.dispose(el.scorePages);
+    pdfViewer.dispose(el.scorePages);
+    usingScorePreview = false;
+    el.scorePages.innerHTML = '';
+    const loading = document.createElement('div');
+    loading.className = 'score-message';
+    loading.textContent = 'Loading score…';
+    el.scorePages.appendChild(loading);
+    const score = currentSongEntry?.score;
+    const preview = !skipPreview ? await scorePreviews.getPreview(score) : null;
+    if (token !== scoreRenderToken) return;
+    if (preview) {
+      usingScorePreview = true;
+      scorePreviews.render({
+        preview, container: el.scorePages, viewer: el.scoreViewer,
+        isCurrent: () => token === scoreRenderToken,
+        onSlotsReady: () => {
+          if (restoreScrollRatio !== null) el.scoreViewer.scrollTop = restoreScrollRatio * Math.max(0, el.scoreViewer.scrollHeight - el.scoreViewer.clientHeight);
+          updatePageBadge();
+        },
+        onPageRendered: updatePageBadge,
+        onError: () => { if (token === scoreRenderToken) void renderPdfPages(url, token, null, true); },
+      });
+      return;
+    }
     let cacheHit = false;
     const result = await pdfViewer.renderVisiblePages({
       url,
@@ -527,6 +555,7 @@
       el.scoreName.textContent = '— no PDF found';
       el.pageBadge.textContent = 'Page —';
       pdfViewer.dispose(el.scorePages);
+      scorePreviews.dispose(el.scorePages);
       el.scorePages.innerHTML = '';
       el.scorePanel.classList.add('hidden');
       return;
@@ -1809,7 +1838,7 @@
   window.addEventListener('pointerup', endDrag);
   window.addEventListener('touchend', endDrag);
   function rerenderScoreAfterViewportWidthChange() {
-    if (!currentScoreUrl) return;
+    if (!currentScoreUrl || usingScorePreview) return;
     const nextWidth = Math.max(280, el.scoreViewer.clientWidth - 20);
     if (Math.abs(nextWidth - scoreRenderedWidth) < 12) return;
     clearTimeout(scoreResizeTimer);

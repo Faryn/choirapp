@@ -69,9 +69,11 @@ async function waitForEvaluation(page, expression, predicate, label, timeoutMs =
 }
 
 const practiceStateExpression = `(() => {
-  const canvas = document.querySelector('.score-page');
+  const scoreElement = document.querySelector('.score-page');
   let nonWhite = null;
-  if (canvas) {
+  if (scoreElement && (scoreElement.tagName !== 'IMG' || (scoreElement.complete && scoreElement.naturalWidth))) {
+    const canvas = scoreElement.tagName === 'IMG' ? document.createElement('canvas') : scoreElement;
+    if (scoreElement.tagName === 'IMG') { canvas.width = scoreElement.naturalWidth; canvas.height = scoreElement.naturalHeight; canvas.getContext('2d').drawImage(scoreElement, 0, 0); }
     const ctx = canvas.getContext('2d');
     let count = 0;
     let total = 0;

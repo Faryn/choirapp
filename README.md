@@ -162,3 +162,22 @@ asynchronously. Previously cached scores still load from IndexedDB. A PDF may
 still need much of its content before its first page can be rendered, depending
 on its structure. Run `python3 tests/range-server.test.py` to check HTTP range
 semantics and the fixture browser test to check offline cache reuse.
+
+### Score-preview prototype
+
+An optional image preview can be generated for a score in the **test** web
+instance without modifying the source PDF (requires `pdftoppm`, `pdfinfo`,
+`ffmpeg` with WebP support, and `ffprobe`):
+
+```bash
+python3 scripts/build_score_preview.py --song Africa --web-dir instances/test/web
+node tests/preview-browser.test.js
+CHOIR_BROWSER=webkit node tests/preview-browser.test.js
+```
+
+The index binds the images to the score URL and fingerprint; a changed score,
+missing index, or broken image falls back to the existing PDF viewer. Preview
+files are local generated media, excluded from Git, and remain in place across
+test deployments. Images use normal browser caching; offline availability is
+not guaranteed. The original score remains available via Open PDF. This is an
+Africa-only experiment, not a bulk conversion or production rollout.

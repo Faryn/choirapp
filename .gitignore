@@ -35,3 +35,6 @@ node_modules/
 
 # Test server deployment output.
 instances/test/server/
+
+# Local generated score previews (copyrighted repertoire).
+instances/*/web/score-previews/
