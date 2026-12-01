@@ -32,10 +32,19 @@ jobs:
         run: |
           for test in tests/*.test.js; do
             case "$test" in
-              tests/browser-smoke.test.js|tests/http-contract.test.js) continue ;;
+              tests/browser-smoke.test.js|tests/http-contract.test.js|tests/safari-recovery-browser.test.js|tests/fixture-browser.test.js) continue ;;
             esac
             node "$test"
           done
+      - name: Run Python tests
+        run: python tests/weekly-tasks.test.py
+      - name: Install browser test dependencies
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+      - name: Run self-contained browser and HTTP smoke
+        timeout-minutes: 5
+        run: npm run test:browser-fixture
       - name: Validate tracked section files
         run: |
           python - <<'PY'

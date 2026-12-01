@@ -128,3 +128,11 @@ Safety rails:
 ### Track version overrides
 
 A song folder may contain an authored `version-groups.json` mapping relative audio filenames to version labels (e.g. `main`). The manifest copies these to `versionGroup`; explicit labels override duration-based guesses, useful when voice exports differ in length without being different arrangements. Within each voice, regular tracks precede Champion tracks, with natural filename ordering.
+
+### Self-contained browser smoke
+
+`npm ci && npx playwright install chromium && npm run test:browser-fixture` runs
+against a temporary local server with generated audio and a generated PDF. It
+does not require or modify household media. CI runs this alongside unit tests.
+The existing browser and HTTP contract checks exercise the richer local test
+repertoire separately; they require the test instance and its media.

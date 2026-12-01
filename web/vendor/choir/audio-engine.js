@@ -120,7 +120,51 @@
     return clamp(sec, 0, Math.max(0, track.buffer.duration - 0.001));
   }
 
+  async function findBestLagSec(refBuf, refSec, trgBuf, trgSec, { maxLagSec = 0.25, winSec = 1.2, isCurrent = () => true, yieldToBrowser = () => Promise.resolve() } = {}) {
+    const ref = refBuf.getChannelData(0);
+    const trg = trgBuf.getChannelData(0);
+    const sr = Math.min(refBuf.sampleRate, trgBuf.sampleRate);
+    const decim = 4;
+    const n = Math.max(256, Math.floor((winSec * sr) / decim));
+    const maxLag = Math.max(1, Math.floor((maxLagSec * sr) / decim));
+
+    const refStart = Math.floor((refSec - winSec / 2) * refBuf.sampleRate);
+    const trgStartBase = Math.floor((trgSec - winSec / 2) * trgBuf.sampleRate);
+
+    let bestLag = 0;
+    let bestScore = -Infinity;
+
+    let checked = 0;
+    for (let lag = -maxLag; lag <= maxLag; lag++) {
+      if (!isCurrent()) return null;
+      let sumXY = 0;
+      let sumX2 = 0;
+      let sumY2 = 0;
+      for (let i = 0; i < n; i++) {
+        const rIdx = refStart + i * decim;
+        const tIdx = trgStartBase + (i + lag) * decim;
+        if (rIdx < 0 || rIdx >= ref.length || tIdx < 0 || tIdx >= trg.length) continue;
+        const x = ref[rIdx];
+        const y = trg[tIdx];
+        sumXY += x * y;
+        sumX2 += x * x;
+        sumY2 += y * y;
+      }
+      const denom = Math.sqrt(sumX2 * sumY2) + 1e-9;
+      const score = sumXY / denom;
+      if (score > bestScore) {
+        bestScore = score;
+        bestLag = lag;
+      }
+      checked += 1;
+      if (checked % 24 === 0) await yieldToBrowser();
+    }
+
+    return { lagSec: (bestLag * decim) / sr, score: bestScore };
+  }
+
   window.ChoirAudioEngine = Object.freeze({
+    findBestLagSec,
     detectActiveRange,
     shouldActiveRangeAlignTrack,
     toTrackTime,

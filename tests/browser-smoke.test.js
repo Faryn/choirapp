@@ -1,109 +1,48 @@
 const assert = require('node:assert/strict');
-const { spawn } = require('node:child_process');
-const http = require('node:http');
+const { chromium } = require('playwright');
 
 const baseUrl = new URL(process.env.CHOIR_TEST_URL || 'http://127.0.0.1:5175/');
-const chromiumBin = process.env.CHROMIUM_BIN || 'chromium';
-let nextPort = Number(process.env.CHROME_REMOTE_PORT || 9340);
+function appUrl(path) { return new URL(path, baseUrl).href; }
 
-function appUrl(path) {
-  return new URL(path, baseUrl).href;
-}
-
-function getJson(port, path) {
-  return new Promise((resolve, reject) => {
-    http.get({ host: '127.0.0.1', port, path }, (response) => {
-      let body = '';
-      response.on('data', (chunk) => { body += chunk; });
-      response.on('end', () => {
-        try {
-          resolve(JSON.parse(body));
-        } catch (err) {
-          reject(err);
-        }
-      });
-    }).on('error', reject);
-  });
-}
-
-async function waitForPageTarget(port) {
-  for (let i = 0; i < 80; i += 1) {
-    try {
-      const targets = await getJson(port, '/json/list');
-      const target = targets.find((item) => item.type === 'page');
-      if (target?.webSocketDebuggerUrl) return target;
-    } catch {}
-    await new Promise((resolve) => setTimeout(resolve, 150));
-  }
-  throw new Error('No Chromium page target');
-}
-
-async function connectTarget(target) {
-  const ws = new WebSocket(target.webSocketDebuggerUrl);
-  let nextId = 0;
-  const pending = new Map();
+async function connectTarget(browser) {
+  const context = await browser.newContext();
+  const targetPage = await context.newPage();
+  const session = await context.newCDPSession(targetPage);
   const problems = [];
-
-  function send(method, params = {}) {
-    const id = ++nextId;
-    ws.send(JSON.stringify({ id, method, params }));
-    return new Promise((resolve, reject) => pending.set(id, { resolve, reject, method }));
+  session.on('Runtime.exceptionThrown', event => {
+    problems.push(`exception: ${event.exceptionDetails?.exception?.description || event.exceptionDetails?.text}`);
+  });
+  session.on('Runtime.consoleAPICalled', event => {
+    const args = (event.args || []).map(arg => arg.value || arg.description).join(' ');
+    if (/pdf|score|error|refused|csp|worker|violat/i.test(args) || event.type === 'error') problems.push(`console ${event.type}: ${args}`);
+  });
+  session.on('Log.entryAdded', event => {
+    if (/pdf|score|error|refused|csp|worker|violat/i.test(event.entry.text)) problems.push(`log ${event.entry.level}: ${event.entry.text}`);
+  });
+  session.on('Network.loadingFailed', event => {
+    if (event.type !== 'Document') problems.push(`network ${event.type}: ${event.errorText}`);
+  });
+  async function send(method, params = {}) {
+    let timer;
+    try {
+      return await Promise.race([
+        session.send(method, params),
+        new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(`${method}: DevTools request timed out`)), 15000); }),
+      ]);
+    } finally { clearTimeout(timer); }
   }
-
-  ws.onmessage = (event) => {
-    const message = JSON.parse(event.data);
-    if (message.id && pending.has(message.id)) {
-      const request = pending.get(message.id);
-      pending.delete(message.id);
-      if (message.error) request.reject(new Error(`${request.method}: ${message.error.message}`));
-      else request.resolve(message.result);
-      return;
-    }
-
-    if (message.method === 'Runtime.exceptionThrown') {
-      problems.push(`exception: ${message.params.exceptionDetails?.exception?.description || message.params.exceptionDetails?.text}`);
-    }
-    if (message.method === 'Runtime.consoleAPICalled') {
-      const args = (message.params.args || []).map((arg) => arg.value || arg.description).join(' ');
-      if (/pdf|score|error|refused|csp|worker|violat/i.test(args) || message.params.type === 'error') {
-        problems.push(`console ${message.params.type}: ${args}`);
-      }
-    }
-    if (message.method === 'Log.entryAdded') {
-      const entry = message.params.entry;
-      if (/pdf|score|error|refused|csp|worker|violat/i.test(entry.text)) {
-        problems.push(`log ${entry.level}: ${entry.text}`);
-      }
-    }
-    if (message.method === 'Network.loadingFailed' && message.params.type !== 'Document') {
-      problems.push(`network ${message.params.type}: ${message.params.errorText}`);
-    }
-  };
-
-  await new Promise((resolve) => { ws.onopen = resolve; });
   await send('Runtime.enable');
   await send('Log.enable');
   await send('Network.enable');
   await send('Page.enable');
-  return { send, problems, close: () => ws.close() };
+  return { send, problems, close: () => context.close() };
 }
 
 async function withPage(url, callback) {
-  const port = nextPort;
-  nextPort += 1;
-  const chrome = spawn(chromiumBin, [
-    '--headless',
-    '--no-sandbox',
-    '--disable-gpu',
-    '--disable-extensions',
-    `--remote-debugging-port=${port}`,
-    `--user-data-dir=/tmp/choir-browser-smoke-${port}`,
-    'about:blank',
-  ], { stdio: ['ignore', 'ignore', 'ignore'] });
-
+  const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROMIUM_BIN || undefined, args: ['--no-sandbox'] });
+  let page;
   try {
-    const target = await waitForPageTarget(port);
-    const page = await connectTarget(target);
+    page = await connectTarget(browser);
     await page.send('Page.navigate', { url });
     await callback(page);
     const actionableProblems = page.problems.filter((item) => (
@@ -111,9 +50,9 @@ async function withPage(url, callback) {
       !/network Media: net::ERR_ABORTED/.test(item)
     ));
     assert.deepEqual(actionableProblems, []);
-    page.close();
   } finally {
-    chrome.kill('SIGTERM');
+    if (page) await page.close();
+    await browser.close();
   }
 }
 
@@ -201,6 +140,7 @@ const pageCoderStateExpression = `(() => ({
     assert.equal(restored.channelMixDisabled, true, 'channel mix should be unavailable below 100% tempo');
     assert.match(restored.channelMixHint, /Stereo playback only below 100% tempo/);
 
+    await waitForEvaluation(page, `(() => ({ status: document.querySelector('#status')?.textContent || '' }))()`, value => /loaded|ready/.test(value.status), 'track decode');
     await page.send('Runtime.evaluate', { expression: `(() => {
       const speed = document.querySelector('#speedSelect');
       speed.value = '1';

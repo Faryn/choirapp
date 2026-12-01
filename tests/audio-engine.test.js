@@ -82,3 +82,18 @@ function fakeBuffer(samples, sampleRate = 1000) {
 }
 
 console.log('audio-engine tests ok');
+
+(async () => {
+  const reference = Array.from({ length: 3000 }, (_, i) => Math.sin(i * 0.13) + 0.5 * Math.sin(i * 0.071));
+  const delayed = [...Array(40).fill(0), ...reference.slice(0, -40)];
+  let yields = 0;
+  const result = await audio.findBestLagSec(fakeBuffer(reference), 1.5, fakeBuffer(delayed), 1.5, {
+    maxLagSec: 0.1, winSec: 1.2, yieldToBrowser: async () => { yields++; },
+  });
+  assert.ok(Math.abs(result.lagSec - 0.04) < 0.005, `unexpected lag ${result.lagSec}`);
+  assert.ok(result.score > 0.99);
+  assert.ok(yields > 0, 'long scans yield to the browser');
+  const cancelled = await audio.findBestLagSec(fakeBuffer(reference), 1.5, fakeBuffer(delayed), 1.5, { isCurrent: () => false });
+  assert.equal(cancelled, null);
+  console.log('audio synchronization tests ok');
+})().catch(error => { console.error(error); process.exitCode = 1; });

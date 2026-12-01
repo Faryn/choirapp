@@ -30,3 +30,5 @@ instances/*/web/waveforms/
 instances/*/analytics.sqlite3
 instances/*/analytics-secret.key
 instances/*/weekly-tasks.sqlite3
+
+node_modules/
