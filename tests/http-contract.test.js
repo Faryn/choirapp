@@ -57,7 +57,7 @@ async function get(path) {
   assert.match(pdfHelper.headers.get('cache-control') || '', /no-cache/);
   const pdfHelperText = await pdfHelper.text();
   assert.match(pdfHelperText, /ChoirPdfViewer/);
-  assert.match(pdfHelperText, /PDFJS_VERSION = '6\.2\.108'/);
+  assert.match(pdfHelperText, /PDFJS_VERSION = '6\.5\.438'/);
 
   const settingsHelper = await get('vendor/choir/practice-settings.js?v=20260629-1');
   assert.match(settingsHelper.headers.get('cache-control') || '', /no-cache/);
